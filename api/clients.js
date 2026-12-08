@@ -1,11 +1,12 @@
 import {
-  supabase, withHandler, authenticate, requireWrite, assertOwns, applyScope, logAudit, notifyAdmins, staffMap, withAgent,
+  supabase, withHandler, authenticate, requireRoles, requireWrite, assertOwns, applyScope, logAudit, notifyAdmins, staffMap, withAgent,
   badRequest, notFound, text, validPhone, validEmail, conflict,
 } from './helpers.js';
 
 export default withHandler(async (req, res) => {
   if (req.method === 'GET') {
     const ctx = await authenticate(req);
+    requireRoles(ctx, ['admin', 'manager', 'agent', 'accountant', 'viewer'], 'Your role does not have access to client records.');
     let query = supabase.from('clients').select('*');
     if (ctx.role === 'agent' || (ctx.role === 'manager' && !ctx.profile.can_view_all_clients)) {
       query = query.eq('agent_id', ctx.staffId);

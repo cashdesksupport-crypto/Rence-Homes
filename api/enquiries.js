@@ -1,5 +1,5 @@
 import {
-  supabase, withHandler, authenticate, requireWrite, assertOwns, applyScope, getSettings, moduleEnabled, logAudit, notify,
+  supabase, withHandler, authenticate, requireRoles, requireWrite, assertOwns, applyScope, getSettings, moduleEnabled, logAudit, notify,
   notifyAdmins, staffMap, withAgent, badRequest, notFound, forbidden, text, validPhone, validEmail,
 } from './helpers.js';
 
@@ -8,6 +8,7 @@ export const ENQUIRY_STATUSES = ['new', 'contacted', 'viewing scheduled', 'negot
 export default withHandler(async (req, res) => {
   if (req.method === 'GET') {
     const ctx = await authenticate(req);
+    requireRoles(ctx, ['admin', 'manager', 'agent'], 'Your role does not have access to enquiries.');
     let query = applyScope(supabase.from('enquiries').select('*'), ctx);
     if (req.query.status && ENQUIRY_STATUSES.includes(String(req.query.status))) query = query.eq('status', req.query.status);
     const { data, error } = await query.order('created_at', { ascending: false });

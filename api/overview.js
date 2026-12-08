@@ -1,5 +1,5 @@
 import {
-  supabase, withHandler, authenticate, applyScope, enrichReservations, enrichPayments, fleetAlerts, staffMap, todayISO, addDays,
+  supabase, withHandler, authenticate, applyScope, enrichReservations, fleetAlerts, todayISO, addDays,
 } from './helpers.js';
 
 export default withHandler(async (req) => {
@@ -37,8 +37,14 @@ export default withHandler(async (req) => {
 
   const activeReservations = reservations.filter((r) => r.status !== 'cancelled');
   const collected = paymentRows.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const agreedTotal = activeReservations.reduce((sum, r) => sum + Number(r.total || 0), 0);
   const reservedValue = activeReservations.filter((r) => ['reserved', 'active'].includes(r.status)).reduce((sum, r) => sum + Number(r.total || 0), 0);
   const outstanding = activeReservations.reduce((sum, r) => sum + Number(r.balance || 0), 0);
+  const collectionRate = agreedTotal > 0 ? Math.min(100, Math.round((collected / agreedTotal) * 100)) : 0;
+  const commissionEarned = activeReservations.reduce((sum, r) => sum + Number(r.commission_earned || 0), 0);
+  const netRevenue = Math.max(0, collected - commissionEarned);
+  const expectedMonthlyInstalments = activeReservations.reduce((sum, r) => sum + Number(r.monthly_instalment || 0), 0);
+  const closedSales = activeReservations.filter((r) => r.status === 'completed').length;
 
   const todayItems = reservations.filter(
     (r) =>
@@ -84,35 +90,71 @@ export default withHandler(async (req) => {
   const scopedStaff = ctx.role === 'agent' ? agentRows.filter((s) => s.id === ctx.staffId) : agentRows;
   const agents = scopedStaff.map((agent) => {
     const agentReservations = reservations.filter((r) => r.agent_id === agent.id);
+    const activeAgentRes = agentReservations.filter((r) => r.status !== 'cancelled');
     const agentReservationIds = new Set(agentReservations.map((r) => r.id));
+    const agentAgreed = activeAgentRes.reduce((sum, r) => sum + Number(r.total || 0), 0);
+    const agentCollected = paymentRows.filter((p) => agentReservationIds.has(p.reservation_id)).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const agentCommission = activeAgentRes.reduce((sum, r) => sum + Number(r.commission_earned || 0), 0);
     return {
       id: agent.id,
       name: agent.name,
       listings: listingRows.filter((l) => l.agent_id === agent.id).length,
       clients: (clients.data || []).filter((c) => c.agent_id === agent.id).length,
       reservations: agentReservations.length,
-      collected: paymentRows.filter((p) => agentReservationIds.has(p.reservation_id)).reduce((sum, p) => sum + Number(p.amount || 0), 0),
+      reservation_value: agentAgreed,
+      collected: agentCollected,
+      commission_earned: agentCommission,
+      collection_rate: agentAgreed > 0 ? Math.min(100, Math.round((agentCollected / agentAgreed) * 100)) : 0,
     };
   });
+
+  const isCaretaker = ctx.role === 'caretaker';
+  const showFinancials = ctx.role !== 'caretaker';
+  const showEnquiries = ['dev', 'admin', 'manager', 'agent'].includes(ctx.role);
+  const showClients = ['dev', 'admin', 'manager', 'agent', 'accountant', 'viewer'].includes(ctx.role);
+  const showViewings = ['dev', 'admin', 'manager', 'agent', 'caretaker'].includes(ctx.role);
+
+  const sanitizedToday = isCaretaker
+    ? todayItems.map((r) => ({
+        ...r,
+        client_name: 'Booked Guest',
+        client_phone: null,
+        total: 0,
+        paid: 0,
+        balance: 0,
+      }))
+    : todayItems;
+
+  const filteredActivity = isCaretaker
+    ? (activity.data || []).filter((a) => ['listings', 'viewings'].includes(a.entity) && a.action !== 'listing.price_changed')
+    : ctx.role === 'accountant'
+      ? (activity.data || []).filter((a) => ['reservations', 'payments', 'clients'].includes(a.entity))
+      : activity.data || [];
 
   return {
     role: ctx.role,
     kpis: {
       active_listings: listingRows.filter((l) => l.status === 'published').length,
-      pending_approvals: listingRows.filter((l) => l.status === 'pending').length,
-      new_enquiries: enquiryRows.filter((e) => e.status === 'new').length,
-      clients: (clients.data || []).length,
-      upcoming_viewings: (viewings.data || []).filter((v) => v.date >= today && ['scheduled', 'confirmed'].includes(v.status)).length,
-      reserved_value: reservedValue,
-      collected,
-      outstanding,
+      pending_approvals: ['dev', 'admin', 'manager', 'agent'].includes(ctx.role) ? listingRows.filter((l) => l.status === 'pending').length : 0,
+      new_enquiries: showEnquiries ? enquiryRows.filter((e) => e.status === 'new').length : 0,
+      clients: showClients ? (clients.data || []).length : 0,
+      upcoming_viewings: showViewings ? (viewings.data || []).filter((v) => v.date >= today && ['scheduled', 'confirmed'].includes(v.status)).length : 0,
+      reserved_value: showFinancials ? reservedValue : 0,
+      agreed_total: showFinancials ? agreedTotal : 0,
+      collected: showFinancials ? collected : 0,
+      outstanding: showFinancials ? outstanding : 0,
+      collection_rate: showFinancials ? collectionRate : 0,
+      commission_earned: showFinancials ? commissionEarned : 0,
+      net_revenue: showFinancials ? netRevenue : 0,
+      expected_monthly_instalments: showFinancials ? expectedMonthlyInstalments : 0,
+      closed_sales: showFinancials ? closedSales : 0,
     },
-    today: todayItems,
-    alerts,
-    data_gaps: data_gaps.slice(0, 8),
-    overdue,
-    income,
-    agents,
-    activity: activity.data || [],
+    today: sanitizedToday,
+    alerts: ['dev', 'admin', 'manager', 'agent', 'caretaker'].includes(ctx.role) ? alerts : [],
+    data_gaps: ['dev', 'admin', 'manager', 'agent', 'caretaker'].includes(ctx.role) ? data_gaps.slice(0, 8) : [],
+    overdue: showFinancials ? overdue : [],
+    income: showFinancials ? income : [],
+    agents: showFinancials ? agents : [],
+    activity: filteredActivity,
   };
 });

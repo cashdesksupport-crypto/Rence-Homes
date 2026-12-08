@@ -80,7 +80,8 @@ const SAMPLE_LISTINGS = [
 
 export default withHandler(async (req, res) => {
   if (req.method === 'GET') {
-    await authenticate(req);
+    const ctx = await authenticate(req);
+    requireManager(ctx);
     return getSettings();
   }
 

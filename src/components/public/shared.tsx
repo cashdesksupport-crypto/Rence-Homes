@@ -44,9 +44,9 @@ export function Section({ children, className = '', id }: { children: ReactNode;
 export function SectionHeading({ eyebrow, title, description, align = 'left' }: { eyebrow?: string; title: string; description?: string; align?: 'left' | 'center' }) {
   return (
     <div className={`max-w-2xl ${align === 'center' ? 'mx-auto text-center' : ''}`}>
-      {eyebrow && <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-green">{eyebrow}</p>}
+      {eyebrow && <p className="mb-2 text-xs font-semibold tracking-wider text-brand-green">{eyebrow}</p>}
       <h2 className="text-2xl font-bold leading-tight text-ink sm:text-3xl">{title}</h2>
-      {description && <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">{description}</p>}
+      {description && <p className="mt-2.5 text-[15px] leading-relaxed text-ink-muted">{description}</p>}
     </div>
   );
 }
@@ -56,25 +56,31 @@ export function ListingCard({ listing }: { listing: Listing }) {
   return (
     <Link
       to={`/listing/${listing.id}`}
-      className="group flex flex-col overflow-hidden rounded-xl bg-white shadow-card ring-1 ring-line transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float"
+      className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card"
     >
-      <div className="relative aspect-[4/3] overflow-hidden bg-mist">
-        <img src={img} alt={listing.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
-        <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-navy shadow-sm">
-          {typeLabel(listing.type)}
-        </span>
-        {listing.is_sample && (
-          <span className="absolute right-3 top-3 rounded-full bg-brand-amber/95 px-2.5 py-1 text-[11px] font-semibold text-ink">Sample</span>
-        )}
+      <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-navy/10 to-mist">
+        <img
+          src={img}
+          alt={listing.title}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+        />
       </div>
-      <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-ink group-hover:text-navy">{listing.title}</h3>
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+          <span className="font-semibold text-navy">{typeLabel(listing.type)}</span>
+          <span aria-hidden="true">·</span>
+          <span className="truncate">{listing.location}</span>
+          {listing.is_sample && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-medium text-amber-700">Sample</span>
+            </>
+          )}
         </div>
-        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-ink-muted">
-          <MapPin className="h-3.5 w-3.5 shrink-0" /> {listing.location}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+        <h3 className="mt-1.5 line-clamp-2 text-base font-bold leading-snug text-ink transition-colors group-hover:text-navy">{listing.title}</h3>
+        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
           {listing.type === 'land' && listing.plot_size && (
             <span className="flex items-center gap-1">
               <Maximize2 className="h-3.5 w-3.5" /> {listing.plot_size}
@@ -92,7 +98,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
                   <Bath className="h-3.5 w-3.5" /> {listing.bathrooms} baths
                 </span>
               )}
-              <span className="font-medium capitalize text-navy">{listing.deal ?? 'Sale'}</span>
+              <span className="font-medium capitalize text-ink">{listing.deal ?? 'Sale'}</span>
             </>
           )}
           {listing.type === 'stay' && (
@@ -116,9 +122,9 @@ export function ListingCard({ listing }: { listing: Listing }) {
             </>
           )}
         </div>
-        <div className="mt-auto flex items-end justify-between gap-3 pt-4">
-          <p className="tabular text-base font-bold text-navy">{priceText(listing)}</p>
-          <span className="text-xs font-semibold text-brand-green">View →</span>
+        <div className="mt-auto flex items-baseline justify-between gap-3 border-t border-line pt-4">
+          <p className="tabular font-mono text-sm font-semibold text-navy sm:text-base">{priceText(listing)}</p>
+          <span className="text-xs font-semibold text-brand-green transition-transform duration-150 group-hover:translate-x-0.5">Details →</span>
         </div>
       </div>
     </Link>
@@ -127,26 +133,35 @@ export function ListingCard({ listing }: { listing: Listing }) {
 
 export function ProjectCard({ project, compact = false }: { project: Project; compact?: boolean }) {
   return (
-    <article className="group overflow-hidden rounded-xl bg-white shadow-card ring-1 ring-line">
-      <div className="relative aspect-[16/9] overflow-hidden bg-mist">
-        {project.image && <img src={project.image} alt={project.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />}
-        <span className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${project.status === 'completed' ? 'bg-slate-muted text-white' : project.status === 'selling' ? 'bg-brand-green text-white' : 'bg-navy text-white'}`}>
-          {project.status.replace('_', ' ')}
-        </span>
+    <article className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white transition-all duration-200 hover:shadow-card">
+      <div className="relative aspect-[16/9] overflow-hidden bg-gradient-to-br from-navy/10 to-mist">
+        {project.image && (
+          <img
+            src={project.image}
+            alt={project.name}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        )}
       </div>
-      <div className={compact ? 'p-4' : 'p-5'}>
-        <p className="text-xs font-semibold uppercase tracking-wider text-brand-green">{project.area}</p>
-        <h3 className="mt-1 text-lg font-bold leading-snug text-ink">{project.name}</h3>
+      <div className={compact ? 'p-5' : 'p-6'}>
+        <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+          <span className="font-semibold text-brand-green capitalize">{project.status.replace('_', ' ')}</span>
+          <span aria-hidden="true">·</span>
+          <span>{project.area}</span>
+        </div>
+        <h3 className="mt-1.5 text-lg font-bold leading-snug text-ink">{project.name}</h3>
         <p className="mt-2 text-sm leading-relaxed text-ink-muted">{project.summary}</p>
         {!compact && (
           <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 text-sm">
             <div>
-              <dt className="text-xs uppercase tracking-wide text-ink-muted">Plot size</dt>
+              <dt className="text-xs text-ink-muted">Plot size</dt>
               <dd className="mt-0.5 font-semibold text-ink">{project.plot_size ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-ink-muted">Price</dt>
-              <dd className="mt-0.5 font-semibold text-navy">{project.price ?? 'Price on request'}</dd>
+              <dt className="text-xs text-ink-muted">Price</dt>
+              <dd className="tabular mt-0.5 font-semibold text-navy">{project.price ?? 'Price on request'}</dd>
             </div>
           </dl>
         )}
@@ -158,15 +173,15 @@ export function ProjectCard({ project, compact = false }: { project: Project; co
 export function PageHero({ eyebrow, title, description, image, children }: { eyebrow?: string; title: string; description?: string; image?: string; children?: ReactNode }) {
   return (
     <section className="relative overflow-hidden bg-navy text-white">
-      {image && <img src={image} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}
+      {image && <img src={image} alt="" aria-hidden="true" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" />}
       <div className="hero-overlay absolute inset-0" />
       <div className="relative mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
         <div className="max-w-2xl">
-          {eyebrow && <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">{eyebrow}</p>}
-          <h1 className="text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">{title}</h1>
+          {eyebrow && <p className="mb-2 text-xs font-semibold tracking-wider text-emerald-300">{eyebrow}</p>}
+          <h1 className="text-3xl font-bold leading-tight sm:text-4xl lg:text-[44px]">{title}</h1>
           {description && <p className="mt-4 text-base leading-relaxed text-white/85 sm:text-lg">{description}</p>}
         </div>
-        {children && <div className="mt-8">{children}</div>}
+        {children && <div className="mt-6">{children}</div>}
       </div>
     </section>
   );
@@ -176,7 +191,7 @@ export function ComingSoon({ type, title, description }: { type: ListingType; ti
   const { settings } = useSite();
   return (
     <PageHero eyebrow={typeLabel(type)} title={title} image={fallbackImage(type)}>
-      <div className="max-w-xl rounded-xl bg-white/95 p-6 text-ink shadow-float backdrop-blur">
+      <div className="max-w-xl rounded-xl border border-line bg-white/95 p-6 text-ink shadow-float backdrop-blur">
         <p className="text-[15px] leading-relaxed text-ink-muted">{description}</p>
         <div className="mt-5 flex flex-wrap gap-2">
           <Button to="/land" variant="primary">
@@ -217,13 +232,13 @@ export function ListingFacts({ listing }: { listing: Listing }) {
     if (listing.year) items.push({ icon: <Gauge className="h-4 w-4" />, label: 'Year', value: listing.year });
   }
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <dl className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       {items.map((item) => (
-        <div key={item.label} className="rounded-lg bg-mist p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+        <div key={item.label} className="rounded-lg border border-line bg-white p-3.5">
+          <dt className="flex items-center gap-1.5 text-xs text-ink-muted">
             {item.icon} {item.label}
           </dt>
-          <dd className="mt-1 text-sm font-semibold text-ink">{item.value}</dd>
+          <dd className="tabular mt-1 text-sm font-semibold text-ink">{item.value}</dd>
         </div>
       ))}
     </dl>
@@ -309,7 +324,7 @@ export function EnquiryForm({ listing, compact = false, defaultProject }: { list
       {!compact && (
         <div>
           <h3 className="text-lg font-bold text-ink">{listing ? 'Enquire about this listing' : 'Send us a message'}</h3>
-          <p className="mt-0.5 text-sm text-ink-muted">We save your enquiry first, then you can continue on WhatsApp.</p>
+          <p className="mt-0.5 text-sm text-ink-muted">Your request goes directly to the dedicated Rence Homes advisor.</p>
         </div>
       )}
       <Field label="Your name" required error={errors.name} htmlFor="enq-name">
@@ -332,12 +347,12 @@ export function EnquiryForm({ listing, compact = false, defaultProject }: { list
         </div>
       )}
       <Field label="Message (optional)" htmlFor="enq-message">
-        <Textarea id="enq-message" rows={3} value={form.message} onChange={(e) => update('message', e.target.value)} placeholder="When would you like to visit?" />
+        <Textarea id="enq-message" rows={3} value={form.message} onChange={(e) => update('message', e.target.value)} placeholder="Preferred date for a site visit or viewing?" />
       </Field>
-      <Button type="submit" full loading={submitting} icon={submitting ? undefined : undefined}>
+      <Button type="submit" full loading={submitting}>
         Send enquiry
       </Button>
-      <p className="text-center text-[11px] text-ink-muted">By sending, you agree to be contacted about this enquiry.</p>
+      <p className="text-center text-[11px] text-ink-muted">We respond within one working day.</p>
     </form>
   );
 }
@@ -356,17 +371,16 @@ export function LocationPanel({ listing }: { listing: Listing }) {
     }
   };
   return (
-    <div className="rounded-xl bg-white p-5 shadow-card ring-1 ring-line">
+    <div className="rounded-xl border border-line bg-white p-5">
       <h3 className="text-base font-bold text-ink">Exact location</h3>
       <p className="mt-1 text-sm text-ink-muted">
         {link
-          ? 'Open the pin in Google Maps, get directions, or share the link with the person you are visiting with.'
+          ? 'Open the pin in Google Maps, get directions, or share the link before you travel.'
           : listing.access_note || 'The exact pin is shared by the agent at the office or at the agreed meeting point.'}
       </p>
       {listing.lat != null && listing.lng != null && (
-        <p className="tabular mt-2 text-xs text-ink-muted">
-          {Number(listing.lat).toFixed(4)}, {Number(listing.lng).toFixed(4)}
-          <span className="ml-2 rounded bg-mist px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">Approx. area</span>
+        <p className="tabular mt-2 font-mono text-xs text-ink-muted">
+          {Number(listing.lat).toFixed(4)}, {Number(listing.lng).toFixed(4)} · Approximate area
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
@@ -400,12 +414,12 @@ export function AgentPanel({ listing }: { listing: Listing }) {
   const { settings } = useSite();
   if (!listing.agent_name) return null;
   return (
-    <div className="flex items-center gap-4 rounded-xl bg-white p-5 shadow-card ring-1 ring-line">
+    <div className="flex items-center gap-4 rounded-xl border border-line bg-white p-5">
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-navy/10 font-display text-sm font-bold text-navy">
         {listing.agent_name.split(' ').map((p) => p[0]).slice(0, 2).join('')}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Your agent</p>
+        <p className="text-xs text-ink-muted">Dedicated advisor</p>
         <p className="truncate font-semibold text-ink">{listing.agent_name}</p>
         {listing.agent_phone && <p className="tabular text-sm text-ink-muted">{listing.agent_phone}</p>}
       </div>
@@ -435,7 +449,7 @@ export function EmptyListings({ type }: { type: ListingType }) {
         <MapPin className="h-5 w-5" />
       </p>
       <h3 className="mt-3 text-base font-semibold text-ink">No {typeLabel(type).toLowerCase()} listings are live right now</h3>
-      <p className="mt-1 text-sm text-ink-muted">New plots are added weekly. Send a WhatsApp message and we will tell you what is coming.</p>
+      <p className="mt-1 text-sm text-ink-muted">New listings are added weekly. Send a WhatsApp message and we will tell you what is coming.</p>
       <div className="mt-5 flex justify-center gap-2">
         <Button to="/contact" variant="secondary">
           Contact us

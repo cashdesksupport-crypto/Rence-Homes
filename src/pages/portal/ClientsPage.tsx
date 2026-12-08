@@ -8,7 +8,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { can } from '../../lib/permissions';
 import { fmtDate } from '../../lib/format';
 import { del } from '../../lib/api';
-import { Avatar, Button, EmptyState, ErrorState, Input, PageHeader, Spinner, StatusPill, Th, Td } from '../../components/ui';
+import { Avatar, Button, EmptyState, ErrorState, Input, PageHeader, Spinner, Th, Td } from '../../components/ui';
 import { ClientForm, ConfirmDialog, DataTable } from '../../components/portal/shared';
 
 export default function ClientsPage() {
@@ -73,7 +73,7 @@ export default function ClientsPage() {
                     <Avatar name={c.name} size={34} />
                     <span className="min-w-0">
                       <span className="block truncate font-semibold text-ink">{c.name}</span>
-                      {c.is_sample && <span className="rounded-full bg-brand-amber/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-brand-amber/30">Sample</span>}
+                      {c.is_sample && <span className="text-[11px] font-semibold text-amber-700">Sample</span>}
                     </span>
                   </Link>
                 </Td>

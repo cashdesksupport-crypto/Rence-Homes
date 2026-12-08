@@ -30,8 +30,11 @@ import ReportsPage from './pages/portal/ReportsPage';
 import TeamPage from './pages/portal/TeamPage';
 import SettingsPage from './pages/portal/SettingsPage';
 import AuditPage from './pages/portal/AuditPage';
+import SystemHealthPage from './pages/portal/SystemHealthPage';
 import PortalNotFound from './pages/portal/PortalNotFound';
 import { Spinner } from './components/ui';
+
+import type { Role } from './lib/types';
 
 function Protected({ children }: { children: React.ReactNode }) {
   const { user, profile, loading, profileError } = useAuth();
@@ -44,6 +47,14 @@ function Protected({ children }: { children: React.ReactNode }) {
   }
   if (!user || !profile) {
     return <Navigate to="/portal/login" replace state={{ reason: profileError }} />;
+  }
+  return <>{children}</>;
+}
+
+function RoleRoute({ allow, children }: { allow: Role[]; children: React.ReactNode }) {
+  const { role } = useAuth();
+  if (!role || !allow.includes(role)) {
+    return <Navigate to="/portal" replace />;
   }
   return <>{children}</>;
 }
@@ -85,6 +96,10 @@ export default function App() {
                 <Route path="*" element={<NotFound />} />
               </Route>
 
+              <Route path="/staff/login" element={<Navigate to="/portal/login" replace />} />
+              <Route path="/staff/*" element={<Navigate to="/portal" replace />} />
+              <Route path="/staff" element={<Navigate to="/portal" replace />} />
+
               <Route
                 path="/portal/login"
                 element={
@@ -102,21 +117,22 @@ export default function App() {
                 }
               >
                 <Route index element={<OverviewPage />} />
-                <Route path="listings" element={<ListingsPage />} />
-                <Route path="listings/new" element={<ListingFormPage />} />
-                <Route path="listings/:id/edit" element={<ListingFormPage />} />
-                <Route path="approvals" element={<ApprovalsPage />} />
-                <Route path="enquiries" element={<EnquiriesPage />} />
-                <Route path="clients" element={<ClientsPage />} />
-                <Route path="clients/:id" element={<ClientDetailPage />} />
-                <Route path="viewings" element={<ViewingsPage />} />
-                <Route path="reservations" element={<ReservationsPage />} />
-                <Route path="payments" element={<PaymentsPage />} />
-                <Route path="alerts" element={<AlertsPage />} />
-                <Route path="reports" element={<ReportsPage />} />
-                <Route path="team" element={<TeamPage />} />
-                <Route path="settings" element={<SettingsPage />} />
-                <Route path="audit" element={<AuditPage />} />
+                <Route path="system" element={<RoleRoute allow={['dev']}><SystemHealthPage /></RoleRoute>} />
+                <Route path="listings" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent', 'caretaker', 'viewer']}><ListingsPage /></RoleRoute>} />
+                <Route path="listings/new" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent']}><ListingFormPage /></RoleRoute>} />
+                <Route path="listings/:id/edit" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent', 'caretaker']}><ListingFormPage /></RoleRoute>} />
+                <Route path="approvals" element={<RoleRoute allow={['dev', 'admin', 'manager']}><ApprovalsPage /></RoleRoute>} />
+                <Route path="enquiries" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent']}><EnquiriesPage /></RoleRoute>} />
+                <Route path="clients" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent', 'accountant', 'viewer']}><ClientsPage /></RoleRoute>} />
+                <Route path="clients/:id" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent', 'accountant', 'viewer']}><ClientDetailPage /></RoleRoute>} />
+                <Route path="viewings" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent', 'caretaker']}><ViewingsPage /></RoleRoute>} />
+                <Route path="reservations" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent', 'accountant', 'viewer']}><ReservationsPage /></RoleRoute>} />
+                <Route path="payments" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent', 'accountant', 'viewer']}><PaymentsPage /></RoleRoute>} />
+                <Route path="alerts" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent', 'caretaker']}><AlertsPage /></RoleRoute>} />
+                <Route path="reports" element={<RoleRoute allow={['dev', 'admin', 'manager', 'agent', 'accountant', 'viewer']}><ReportsPage /></RoleRoute>} />
+                <Route path="team" element={<RoleRoute allow={['dev', 'admin']}><TeamPage /></RoleRoute>} />
+                <Route path="settings" element={<RoleRoute allow={['dev', 'admin', 'manager']}><SettingsPage /></RoleRoute>} />
+                <Route path="audit" element={<RoleRoute allow={['dev', 'admin', 'manager']}><AuditPage /></RoleRoute>} />
                 <Route path="*" element={<PortalNotFound />} />
               </Route>
             </Routes>

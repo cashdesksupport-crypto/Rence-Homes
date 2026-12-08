@@ -13,7 +13,12 @@ export default function Projects() {
 
   return (
     <>
-      <PageHero eyebrow="Projects" title="Where we are selling right now" description="Three active land projects in Kajiado County, each with title deeds and a clear payment plan. Visit any of them this week." image="/images/kiserian.jpg" />
+      <PageHero
+        eyebrow="Projects"
+        title="Where we are selling right now"
+        description="Three active land projects in Kajiado County, each with title deeds and a clear payment plan. Visit any of them this week."
+        image="/images/kiserian.jpg"
+      />
 
       <Section className="py-12 sm:py-16">
         <div className="space-y-10">
@@ -21,27 +26,30 @@ export default function Projects() {
           {(projects || []).map((p, i) => {
             const listing = (listings || []).find((l) => l.location?.toLowerCase().includes(p.area.split(',')[0].toLowerCase()) || p.name.toLowerCase().includes(l.location.split(',')[0].toLowerCase()));
             return (
-              <article key={p.id} className="grid overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-line lg:grid-cols-2">
+              <article key={p.id} className="grid items-stretch overflow-hidden rounded-2xl border border-line bg-white lg:grid-cols-2">
                 <div className={`relative min-h-[260px] ${i % 2 === 1 ? 'lg:order-2' : ''}`}>
-                  {p.image && <img src={p.image} alt={p.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
-                  <span className="absolute left-4 top-4 rounded-full bg-brand-green px-3 py-1 text-xs font-semibold uppercase tracking-wide text-white">{p.status.replace('_', ' ')}</span>
+                  {p.image && <img src={p.image} alt={p.name} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />}
                 </div>
                 <div className="p-6 sm:p-8">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-green">{p.area}</p>
-                  <h2 className="mt-1 text-2xl font-bold text-ink">{p.name}</h2>
+                  <div className="flex items-center gap-2 text-xs text-ink-muted">
+                    <span className="font-semibold capitalize text-brand-green">{p.status.replace('_', ' ')}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{p.area}</span>
+                  </div>
+                  <h2 className="mt-1.5 text-2xl font-bold text-ink">{p.name}</h2>
                   <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">{p.description}</p>
                   <dl className="mt-5 grid grid-cols-2 gap-3">
-                    <div className="rounded-lg bg-mist p-3">
-                      <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                    <div className="rounded-lg border border-line bg-mist/50 p-3">
+                      <dt className="flex items-center gap-1.5 text-xs text-ink-muted">
                         <MapPin className="h-3.5 w-3.5" /> Plot size
                       </dt>
                       <dd className="mt-1 text-sm font-semibold text-ink">{p.plot_size ?? '—'}</dd>
                     </div>
-                    <div className="rounded-lg bg-mist p-3">
-                      <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                    <div className="rounded-lg border border-line bg-mist/50 p-3">
+                      <dt className="flex items-center gap-1.5 text-xs text-ink-muted">
                         <Tag className="h-3.5 w-3.5" /> Price
                       </dt>
-                      <dd className="mt-1 text-sm font-semibold text-navy">{p.price ?? 'Price on request'}</dd>
+                      <dd className="tabular mt-1 text-sm font-semibold text-navy">{p.price ?? 'Price on request'}</dd>
                     </div>
                   </dl>
                   {p.payment_terms && <p className="mt-3 text-sm text-ink-muted"><span className="font-semibold text-ink">Payment terms:</span> {p.payment_terms}</p>}
@@ -80,7 +88,7 @@ export default function Projects() {
           })}
         </div>
 
-        <div id="enquire" className="mt-16 grid gap-8 rounded-2xl bg-white p-6 shadow-card ring-1 ring-line sm:p-8 lg:grid-cols-2">
+        <div id="enquire" className="mt-16 grid gap-8 rounded-2xl border border-line bg-white p-6 sm:p-8 lg:grid-cols-2">
           <div>
             <SectionHeading eyebrow="Site visits" title="Arrange a visit to any project" description="Tell us which project you want to see and when. An agent will call you back with the meeting point and directions." />
             <ul className="mt-5 space-y-2 text-sm text-ink-muted">

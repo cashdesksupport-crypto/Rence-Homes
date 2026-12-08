@@ -29,11 +29,9 @@ export default function Land() {
         description="Fifty by one hundred plots in Kajiado County with title deeds, water and power. Cash prices and instalment plans are published on every listing."
         image="/images/oltepesi.jpg"
       >
-        <div className="flex flex-wrap gap-3 text-sm text-white/90">
-          <span className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur">KES 150,000 – KES 350,000</span>
-          <span className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur">50 x 100 ft plots</span>
-          <span className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur">Title deeds included</span>
-        </div>
+        <p className="text-sm font-medium text-white/80">
+          KES 150,000 – KES 350,000 · 50 × 100 ft plots · Title deeds included
+        </p>
       </PageHero>
 
       <Section className="py-10 sm:py-12">
@@ -56,21 +54,21 @@ export default function Land() {
         </div>
 
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {loading && [0, 1, 2].map((i) => <div key={i} className="skeleton h-[360px]" />)}
+          {loading && [0, 1, 2].map((i) => <div key={i} className="skeleton h-[350px]" />)}
           {!loading && filtered.map((listing) => <ListingCard key={listing.id} listing={listing} />)}
         </div>
         {!loading && !error && !filtered.length && <div className="mt-6">{listings?.length ? <p className="text-sm text-ink-muted">No listings match “{q}”.</p> : <EmptyListings type="land" />}</div>}
         {error && (
-          <div className="mt-6 rounded-xl bg-white p-6 text-sm text-danger ring-1 ring-danger/20">
+          <div className="mt-6 rounded-xl border border-danger/20 bg-white p-6 text-sm text-danger">
             {error} <button type="button" onClick={reload} className="ml-2 font-semibold underline">Try again</button>
           </div>
         )}
       </Section>
 
       {(projects || []).length > 0 && (
-        <div className="bg-white">
+        <div className="border-t border-line bg-white">
           <Section className="py-14 sm:py-16">
-            <SectionHeading eyebrow="Projects" title="Visit a project this week" description="Each project has a meeting point and a dedicated agent. Ask for the exact pin before you travel." />
+            <SectionHeading eyebrow="Projects" title="Visit a project this week" description="Each project has a meeting point and a dedicated advisor. Ask for the exact pin before you travel." />
             <div className="mt-8 grid gap-6 md:grid-cols-3">
               {projects!.map((p) => (
                 <ProjectCard key={p.id} project={p} compact />

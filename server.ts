@@ -3,7 +3,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { supabase } from './api/helpers.js';
+import { supabase, validEmail, logAudit } from './api/helpers.js';
+import { isResendConfigured, sendAuthCodeEmail } from './api/email.js';
 import publicListings from './api/public-listings.js';
 import publicProjects from './api/public-projects.js';
 import publicSettings from './api/public-settings.js';
@@ -21,6 +22,7 @@ import reports from './api/reports.js';
 import reservations from './api/reservations.js';
 import settings from './api/settings.js';
 import staff from './api/staff.js';
+import systemHealth from './api/system-health.js';
 import upload from './api/upload.js';
 import viewings from './api/viewings.js';
 
@@ -36,7 +38,59 @@ async function startServer() {
   fs.mkdirSync(uploadsPath, { recursive: true });
   app.use('/uploads', express.static(uploadsPath));
 
+  function setSessionCookie(req, res, token) {
+    const isHttps = req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https');
+    const parts = [`rence_sid=${encodeURIComponent(token)}`, 'Path=/', 'HttpOnly', 'Max-Age=604800'];
+    if (isHttps) {
+      parts.push('Secure', 'SameSite=None', 'Partitioned');
+    } else {
+      parts.push('SameSite=Lax');
+    }
+    res.setHeader('Set-Cookie', parts.join('; '));
+  }
+
+  function clearSessionCookie(req, res) {
+    const isHttps = req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https');
+    const parts = ['rence_sid=', 'Path=/', 'HttpOnly', 'Max-Age=0'];
+    if (isHttps) parts.push('Secure', 'SameSite=None', 'Partitioned');
+    else parts.push('SameSite=Lax');
+    res.setHeader('Set-Cookie', parts.join('; '));
+  }
+
+  function readCookie(req, name) {
+    const raw = String(req.headers.cookie || '');
+    for (const part of raw.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx === -1) continue;
+      if (part.slice(0, idx).trim() === name) {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      }
+    }
+    return '';
+  }
+
   // Local auth routes used when Supabase remote env vars are absent
+  app.get('/api/auth/session', async (req, res) => {
+    const token = readCookie(req, 'rence_sid');
+    if (!token) return res.json({ session: null });
+    const { data, error } = await supabase.auth.getUser(token);
+    if (error || !data?.user) {
+      clearSessionCookie(req, res);
+      return res.json({ session: null });
+    }
+    const { data: staffRow } = await supabase.from('staff').select('status').eq('auth_user_id', data.user.id).maybeSingle();
+    if (!staffRow || staffRow.status !== 'active') {
+      clearSessionCookie(req, res);
+      return res.json({ session: null });
+    }
+    return res.json({ session: { access_token: token, refresh_token: token, user: data.user } });
+  });
+
+  app.post('/api/auth/signout', (req, res) => {
+    clearSessionCookie(req, res);
+    return res.json({ ok: true });
+  });
+
   app.post('/api/auth/signin', async (req, res) => {
     const { email, identifier, password } = req.body || {};
     const loginId = String(identifier ?? email ?? '').trim();
@@ -45,6 +99,7 @@ async function startServer() {
       const msg = error?.message || 'Invalid login credentials';
       return res.status(msg.toLowerCase().includes('disabled') ? 403 : 401).json({ error: msg });
     }
+    setSessionCookie(req, res, data.session.access_token);
     return res.json({ user: data.user, session: data.session });
   });
 
@@ -54,7 +109,110 @@ async function startServer() {
     if (error) {
       return res.status(400).json({ error: error.message || 'Could not create account.' });
     }
+    if (data?.session?.access_token) setSessionCookie(req, res, data.session.access_token);
     return res.json({ user: data.user, session: data.session });
+  });
+
+  // Resend Email Code Sign-In & Password Reset routes
+  app.post('/api/auth/email-code/request', async (req, res) => {
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      if (!validEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+      if (!isResendConfigured()) {
+        return res.status(503).json({
+          error: 'Resend email delivery is not configured yet. Add RESEND_API_KEY in server environment secrets, or sign in with your phone number and password.',
+        });
+      }
+      const { data: staffRow } = await supabase.from('staff').select('*').eq('email', email).maybeSingle();
+      if (staffRow && staffRow.status === 'active' && typeof supabase.auth.createEmailCode === 'function') {
+        const code = supabase.auth.createEmailCode(email, 'login');
+        await sendAuthCodeEmail({ to: email, name: staffRow.name, code, purpose: 'login' });
+      }
+      return res.json({
+        ok: true,
+        message: 'If that email belongs to an active team member, a 6-digit sign-in code has been sent via Resend.',
+      });
+    } catch (err) {
+      return res.status(502).json({ error: err?.message || 'Could not send verification email via Resend.' });
+    }
+  });
+
+  app.post('/api/auth/email-code/verify', async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').trim();
+    if (!validEmail(email) || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: 'Enter your email address and the 6-digit verification code.' });
+    }
+    if (typeof supabase.auth.verifyEmailCode !== 'function') {
+      return res.status(501).json({ error: 'Email code verification is only available with local auth.' });
+    }
+    const { data: staffRow } = await supabase.from('staff').select('*').eq('email', email).maybeSingle();
+    if (!staffRow || staffRow.status !== 'active') {
+      return res.status(401).json({ error: 'Incorrect verification code or inactive account.' });
+    }
+    const check = supabase.auth.verifyEmailCode(email, code, 'login');
+    if (!check.ok) {
+      return res.status(401).json({ error: check.error });
+    }
+    const authResult = await supabase.auth.issueSessionForStaff(staffRow);
+    setSessionCookie(req, res, authResult.session.access_token);
+    await logAudit({ staffId: staffRow.id, profile: staffRow }, 'staff.email_code_signin', 'staff', staffRow.id, { email });
+    return res.json(authResult);
+  });
+
+  app.post('/api/auth/password-reset/request', async (req, res) => {
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      if (!validEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+      if (!isResendConfigured()) {
+        return res.status(503).json({
+          error: 'Resend email delivery is not configured yet. Add RESEND_API_KEY in server environment secrets, or ask Dev & Maintenance / Admin to reset your password.',
+        });
+      }
+      const { data: staffRow } = await supabase.from('staff').select('*').eq('email', email).maybeSingle();
+      if (staffRow && staffRow.status === 'active' && typeof supabase.auth.createEmailCode === 'function') {
+        const code = supabase.auth.createEmailCode(email, 'reset');
+        await sendAuthCodeEmail({ to: email, name: staffRow.name, code, purpose: 'reset' });
+      }
+      return res.json({
+        ok: true,
+        message: 'If that email belongs to an active team member, a 6-digit reset code has been sent via Resend.',
+      });
+    } catch (err) {
+      return res.status(502).json({ error: err?.message || 'Could not send reset email via Resend.' });
+    }
+  });
+
+  app.post('/api/auth/password-reset/confirm', async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+    if (!validEmail(email) || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: 'Enter your email address and the 6-digit reset code.' });
+    }
+    if (newPassword.length < 8) {
+      return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+    }
+    if (typeof supabase.auth.verifyEmailCode !== 'function') {
+      return res.status(501).json({ error: 'Password reset codes are only available with local auth.' });
+    }
+    const { data: staffRow } = await supabase.from('staff').select('*').eq('email', email).maybeSingle();
+    if (!staffRow || staffRow.status !== 'active') {
+      return res.status(401).json({ error: 'Invalid verification code or inactive account.' });
+    }
+    const check = supabase.auth.verifyEmailCode(email, code, 'reset');
+    if (!check.ok) {
+      return res.status(401).json({ error: check.error });
+    }
+    if (!staffRow.auth_user_id) {
+      const issued = await supabase.auth.issueSessionForStaff(staffRow);
+      staffRow.auth_user_id = issued.user.id;
+    }
+    await supabase.auth.updateOwnPassword(staffRow.auth_user_id, newPassword);
+    await logAudit({ staffId: staffRow.id, profile: staffRow }, 'staff.password_reset_email', 'staff', staffRow.id, { email });
+    const authResult = await supabase.auth.issueSessionForStaff(staffRow);
+    setSessionCookie(req, res, authResult.session.access_token);
+    return res.json({ ...authResult, message: 'Password updated. You are now signed in.' });
   });
 
   // Public & portal API handlers
@@ -79,6 +237,7 @@ async function startServer() {
   app.all('/api/reservations', reservations);
   app.all('/api/settings', settings);
   app.all('/api/staff', staff);
+  app.all('/api/system-health', systemHealth);
   app.all('/api/upload', upload);
   app.all('/api/viewings', viewings);
 

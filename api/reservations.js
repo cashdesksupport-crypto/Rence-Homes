@@ -1,19 +1,46 @@
 import {
-  supabase, withHandler, authenticate, requireWrite, assertOwns, applyScope, enrichReservations, validateReservationDates,
-  computedTotal, isDate, daysBetween, logAudit, notifyAdmins, badRequest, notFound, text, num, forbidden, conflict, fmtMoney,
+  supabase, withHandler, authenticate, requireRoles, requireWrite, assertOwns, applyScope, enrichReservations, validateReservationDates,
+  computedSubtotal, computedTotal, defaultCommissionRate, isOneOffSaleListing, syncReservationAndListingState,
+  isDate, daysBetween, logAudit, notifyAdmins, badRequest, notFound, text, num, forbidden, conflict, fmtMoney, todayISO,
 } from './helpers.js';
 
 export const RESERVATION_STATUSES = ['reserved', 'active', 'completed', 'cancelled'];
 
 async function nextRef() {
   const year = new Date().toISOString().slice(0, 4);
-  const { count } = await supabase.from('reservations').select('id', { count: 'exact', head: true }).like('ref', `RES-${year}-%`);
-  return `RES-${year}-${String((count || 0) + 1).padStart(4, '0')}`;
+  const prefix = `RES-${year}-`;
+  const { data } = await supabase.from('reservations').select('ref').like('ref', `${prefix}%`);
+  let maxSeq = 0;
+  for (const row of data || []) {
+    const suffix = String(row.ref || '').slice(prefix.length);
+    const parsed = Number.parseInt(suffix, 10);
+    if (Number.isFinite(parsed) && parsed > maxSeq) maxSeq = parsed;
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+}
+
+async function releaseListingIfUnused(listingId, ctx) {
+  const { data: listing } = await supabase.from('listings').select('*').eq('id', listingId).maybeSingle();
+  if (!listing || !isOneOffSaleListing(listing) || listing.status !== 'reserved') return;
+  const { data: open } = await supabase
+    .from('reservations')
+    .select('id')
+    .eq('listing_id', listingId)
+    .in('status', ['reserved', 'active', 'completed']);
+  if (!(open || []).length) {
+    await supabase.from('listings').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', listingId);
+    await logAudit(ctx, 'listing.auto_status', 'listings', listingId, {
+      title: listing.title,
+      from: 'reserved',
+      to: 'published',
+    });
+  }
 }
 
 export default withHandler(async (req, res) => {
   if (req.method === 'GET') {
     const ctx = await authenticate(req);
+    requireRoles(ctx, ['admin', 'manager', 'agent', 'accountant', 'viewer'], 'Your role does not have access to reservations and sales.');
     let query = applyScope(supabase.from('reservations').select('*'), ctx);
     if (req.query.status && RESERVATION_STATUSES.includes(String(req.query.status))) query = query.eq('status', req.query.status);
     const { data, error } = await query.order('created_at', { ascending: false });
@@ -49,8 +76,21 @@ export default withHandler(async (req, res) => {
     if (start_date && end_date && daysBetween(start_date, end_date) <= 0) throw badRequest('The end date must be after the start date.');
     await validateReservationDates(listing, { start_date, end_date, status });
 
+    const discount = num(body.discount, 'Discount', { min: 0 }) ?? 0;
+    const subtotal = computedSubtotal(listing, start_date, end_date);
     const agreed = body.total === '' || body.total === undefined ? null : num(body.total, 'Agreed total', { min: 0 });
-    const total = computedTotal(listing, start_date, end_date, agreed);
+    const total = computedTotal(listing, start_date, end_date, agreed, discount);
+    const instalmentMonths = num(body.instalment_months, 'Instalment months', { min: 0, max: 120, integer: true }) ?? 0;
+    const commissionRate =
+      body.commission_rate === '' || body.commission_rate === undefined || body.commission_rate === null
+        ? defaultCommissionRate(listing.type)
+        : num(body.commission_rate, 'Commission rate', { min: 0, max: 50 });
+
+    const depositAmount = num(body.deposit_amount, 'Initial deposit', { min: 0 }) ?? 0;
+    if (depositAmount > total + 0.5) {
+      throw badRequest(`Initial deposit (${fmtMoney(depositAmount)}) cannot exceed the agreed total (${fmtMoney(total)}).`);
+    }
+
     const row = {
       ref: await nextRef(),
       client_id: clientId,
@@ -58,18 +98,55 @@ export default withHandler(async (req, res) => {
       agent_id: ctx.role === 'agent' ? ctx.staffId : client.agent_id ?? ctx.staffId,
       start_date,
       end_date,
+      subtotal,
+      discount,
       total,
+      instalment_months: instalmentMonths || null,
+      commission_rate: commissionRate,
       payment_plan: text(body.payment_plan, 'Payment plan', { max: 600 }),
       status,
       notes: text(body.notes, 'Notes', { max: 2000 }),
     };
     const { data, error } = await supabase.from('reservations').insert(row).select('*').single();
     if (error) throw error;
-    await logAudit(ctx, 'reservation.created', 'reservations', data.id, { ref: data.ref, listing_id: listingId, client_id: clientId, total });
+    await logAudit(ctx, 'reservation.created', 'reservations', data.id, { ref: data.ref, listing_id: listingId, client_id: clientId, total, discount });
+
+    if (depositAmount > 0 && status !== 'cancelled') {
+      const paidDate = body.paid_date && isDate(String(body.paid_date)) ? String(body.paid_date) : todayISO();
+      const method = text(body.deposit_method, 'Deposit method', { max: 40 }) || 'M-Pesa';
+      const reference = text(body.deposit_reference, 'Deposit reference', { max: 80 });
+      const { data: paymentRow, error: payErr } = await supabase
+        .from('payments')
+        .insert({
+          reservation_id: data.id,
+          client_id: clientId,
+          amount: depositAmount,
+          method,
+          purpose: depositAmount >= total - 0.5 ? 'full payment' : 'deposit',
+          status: 'received',
+          reference,
+          paid_date: paidDate,
+          recorded_by: ctx.staffId,
+          notes: 'Initial payment recorded with reservation.',
+        })
+        .select('*')
+        .single();
+      if (payErr) throw payErr;
+      await logAudit(ctx, 'payment.recorded', 'payments', paymentRow.id, {
+        reservation_id: data.id,
+        amount: depositAmount,
+        method,
+        reference,
+      });
+    }
+
+    await syncReservationAndListingState(data.id, ctx);
+
     if (ctx.role === 'agent') {
       await notifyAdmins('reservation', `${ctx.profile.name} created reservation ${data.ref} for "${listing.title}" (${fmtMoney(total)}).`, '/portal/reservations');
     }
-    return res.status(201).json((await enrichReservations([data]))[0]);
+    const { data: refreshed } = await supabase.from('reservations').select('*').eq('id', data.id).single();
+    return res.status(201).json((await enrichReservations([refreshed || data]))[0]);
   }
 
   if (req.method === 'PUT') {
@@ -93,28 +170,47 @@ export default withHandler(async (req, res) => {
     }
     await validateReservationDates(listing, { start_date, end_date, status }, id);
 
+    const discount = body.discount !== undefined ? (num(body.discount, 'Discount', { min: 0 }) ?? 0) : Number(existing.discount || 0);
+    const subtotal = computedSubtotal(listing, start_date, end_date);
     let total = Number(existing.total || 0);
     if (body.total !== undefined) {
       const agreed = body.total === '' || body.total === null ? null : num(body.total, 'Agreed total', { min: 0 });
-      total = computedTotal(listing, start_date, end_date, agreed);
-    } else if (start_date !== existing.start_date || end_date !== existing.end_date) {
-      total = computedTotal(listing, start_date, end_date, null);
+      total = computedTotal(listing, start_date, end_date, agreed, discount);
+    } else if (start_date !== existing.start_date || end_date !== existing.end_date || body.discount !== undefined) {
+      total = computedTotal(listing, start_date, end_date, null, discount);
     }
+
+    const instalmentMonths =
+      body.instalment_months !== undefined
+        ? num(body.instalment_months, 'Instalment months', { min: 0, max: 120, integer: true }) ?? null
+        : existing.instalment_months ?? null;
+    const commissionRate =
+      body.commission_rate !== undefined
+        ? body.commission_rate === '' || body.commission_rate === null
+          ? defaultCommissionRate(listing.type)
+          : num(body.commission_rate, 'Commission rate', { min: 0, max: 50 })
+        : existing.commission_rate ?? defaultCommissionRate(listing.type);
 
     const patch = {
       status,
       start_date,
       end_date,
+      subtotal,
+      discount,
       total,
+      instalment_months: instalmentMonths || null,
+      commission_rate: commissionRate,
       payment_plan: body.payment_plan !== undefined ? text(body.payment_plan, 'Payment plan', { max: 600 }) : existing.payment_plan,
       notes: body.notes !== undefined ? text(body.notes, 'Notes', { max: 2000 }) : existing.notes,
     };
     const { data: updated, error: updateError } = await supabase.from('reservations').update(patch).eq('id', id).select('*').single();
     if (updateError) throw updateError;
     await logAudit(ctx, status !== existing.status ? 'reservation.status_changed' : 'reservation.updated', 'reservations', id, {
-      ref: existing.ref, from: existing.status, to: status, total,
+      ref: existing.ref, from: existing.status, to: status, total, discount,
     });
-    return (await enrichReservations([updated]))[0];
+    await syncReservationAndListingState(id, ctx);
+    const { data: refreshed } = await supabase.from('reservations').select('*').eq('id', id).single();
+    return (await enrichReservations([refreshed || updated]))[0];
   }
 
   if (req.method === 'DELETE') {
@@ -130,6 +226,7 @@ export default withHandler(async (req, res) => {
     }
     await supabase.from('reservations').delete().eq('id', id);
     await logAudit(ctx, 'reservation.deleted', 'reservations', id, { ref: existing.ref });
+    await releaseListingIfUnused(existing.listing_id, ctx);
     return { ok: true };
   }
 

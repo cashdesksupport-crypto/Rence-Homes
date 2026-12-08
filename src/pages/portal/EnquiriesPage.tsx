@@ -6,7 +6,7 @@ import type { Enquiry } from '../../lib/types';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { can } from '../../lib/permissions';
-import { fmtDate, fmtDateTime } from '../../lib/format';
+import { fmtDateTime } from '../../lib/format';
 import { del, put } from '../../lib/api';
 import { Avatar, Button, EmptyState, ErrorState, Input, PageHeader, Select, Spinner, StatusPill } from '../../components/ui';
 import { ConfirmDialog, useStaffOptions } from '../../components/portal/shared';
@@ -68,7 +68,7 @@ export default function EnquiriesPage() {
 
   return (
     <>
-      <PageHeader title="Enquiries" description="Leads from the website and ones added by staff. Assign, follow up, then convert the serious ones into clients." actions={can(role, 'write') ? <Button to="/portal/clients" variant="secondary" icon={<UserPlus className="h-4 w-4" />}>Add client</Button> : undefined} />
+      <PageHeader title="Enquiries" description="Leads from the website and staff referrals. Assign, follow up, and convert qualified leads into clients." actions={can(role, 'write') ? <Button to="/portal/clients" variant="secondary" icon={<UserPlus className="h-4 w-4" />}>Clients directory</Button> : undefined} />
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -87,17 +87,16 @@ export default function EnquiriesPage() {
       {!loading && !error && rows.length > 0 && (
         <div className="space-y-3">
           {rows.map((e) => (
-            <article key={e.id} className="rounded-xl bg-white p-4 shadow-card ring-1 ring-line sm:p-5">
+            <article key={e.id} className="rounded-xl border border-line bg-white p-4 sm:p-5">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Avatar name={e.name} size={34} />
                     <div>
                       <p className="text-sm font-bold text-ink">{e.name}</p>
-                      <p className="tabular text-xs text-ink-muted">{fmtDateTime(e.created_at)} · {e.source === 'website' ? 'Website' : e.source === 'whatsapp' ? 'WhatsApp' : 'Added by staff'}</p>
+                      <p className="tabular text-xs text-ink-muted">{fmtDateTime(e.created_at)} · {e.source === 'website' ? 'Website' : e.source === 'whatsapp' ? 'WhatsApp' : 'Added by staff'}{e.agent_id == null ? ' · Unassigned' : ''}</p>
                     </div>
                     <StatusPill status={e.status} className="ml-1" />
-                    {e.agent_id == null && <span className="rounded-full bg-brand-amber/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Unassigned</span>}
                   </div>
                   <p className="mt-3 text-sm leading-relaxed text-ink">“{e.message || 'No message.'}”</p>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">

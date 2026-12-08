@@ -14,16 +14,17 @@ export default function ClientDetailPage() {
   const { id } = useParams();
   const { role } = useAuth();
   const navigate = useNavigate();
-  const { data: clients, loading, error } = useFetch<Client[]>('/clients');
-  const { data: viewings, reload: reloadViewings } = useFetch<Viewing[]>('/viewings');
+  const { data: clients, loading, error, reload: reloadClients } = useFetch<Client[]>('/clients');
+  const { data: viewings, reload: reloadViewings } = useFetch<Viewing[]>(can(role, 'viewViewings') ? '/viewings' : null);
   const { data: reservations, reload: reloadReservations } = useFetch<Reservation[]>('/reservations');
   const { data: payments, reload: reloadPayments } = useFetch<Payment[]>('/payments');
-  const { data: enquiries } = useFetch<Enquiry[]>('/enquiries');
+  const { data: enquiries } = useFetch<Enquiry[]>(can(role, 'viewEnquiries') ? '/enquiries' : null);
 
   const [editOpen, setEditOpen] = useState(false);
   const [viewingOpen, setViewingOpen] = useState(false);
   const [reservationOpen, setReservationOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [selectedReservationId, setSelectedReservationId] = useState<number | undefined>(undefined);
 
   if (loading) return <Spinner label="Loading client…" />;
   if (error) return <ErrorState message={error} />;
@@ -34,8 +35,11 @@ export default function ClientDetailPage() {
   const myReservations = (reservations || []).filter((r) => r.client_id === client.id);
   const myPayments = (payments || []).filter((p) => myReservations.some((r) => r.id === p.reservation_id));
   const myEnquiries = (enquiries || []).filter((e) => e.converted_client_id === client.id);
-  const total = myReservations.filter((r) => r.status !== 'cancelled').reduce((s, r) => s + Number(r.total || 0), 0);
-  const paid = myReservations.reduce((s, r) => s + Number(r.paid || 0), 0);
+  const activeRes = myReservations.filter((r) => r.status !== 'cancelled');
+  const total = activeRes.reduce((s, r) => s + Number(r.total || 0), 0);
+  const paid = activeRes.reduce((s, r) => s + Number(r.paid || 0), 0);
+  const balance = Math.max(0, total - paid);
+  const collectionPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
 
   return (
     <>
@@ -48,7 +52,7 @@ export default function ClientDetailPage() {
             {can(role, 'write') && <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => setEditOpen(true)}>Edit</Button>}
             {can(role, 'write') && <Button variant="secondary" icon={<CalendarPlus className="h-4 w-4" />} onClick={() => setViewingOpen(true)}>Viewing</Button>}
             {can(role, 'write') && <Button icon={<BookPlus className="h-4 w-4" />} onClick={() => setReservationOpen(true)}>Reservation</Button>}
-            {can(role, 'write') && <Button variant="whatsapp" icon={<CreditCard className="h-4 w-4" />} onClick={() => setPaymentOpen(true)}>Payment</Button>}
+            {can(role, 'recordPayments') && <Button variant="whatsapp" icon={<CreditCard className="h-4 w-4" />} onClick={() => { setSelectedReservationId(myReservations.find((r) => r.status !== 'cancelled' && Number(r.balance || 0) > 0)?.id); setPaymentOpen(true); }}>Payment</Button>}
           </>
         }
       />
@@ -67,9 +71,14 @@ export default function ClientDetailPage() {
             <div className="flex items-start justify-between gap-2"><dt className="text-ink-muted">Email</dt><dd className="break-all text-right font-semibold text-ink">{client.email ?? '—'}</dd></div>
             <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Agent</dt><dd className="font-semibold text-ink">{client.agent_name ?? '—'}</dd></div>
             <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Total agreed</dt><dd className="tabular font-semibold text-ink">{fmtKES(total)}</dd></div>
-            <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Paid</dt><dd className="tabular font-semibold text-brand-green">{fmtKES(paid)}</dd></div>
-            <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Balance</dt><dd className="tabular font-semibold text-navy">{fmtKES(Math.max(0, total - paid))}</dd></div>
+            <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Paid ({collectionPct}%)</dt><dd className="tabular font-semibold text-brand-green">{fmtKES(paid)}</dd></div>
+            <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Balance</dt><dd className="tabular font-semibold text-navy">{fmtKES(balance)}</dd></div>
           </dl>
+          {total > 0 && (
+            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-mist">
+              <div className="h-2 rounded-full bg-brand-green transition-all" style={{ width: `${collectionPct}%` }} />
+            </div>
+          )}
           <div className="mt-4 flex flex-wrap gap-2">
             {client.phone && <Button size="sm" variant="secondary" href={`tel:${client.phone.replace(/\D/g, '')}`} icon={<Phone className="h-3.5 w-3.5" />}>Call</Button>}
             <Button size="sm" variant="whatsapp" href={waLink(client.phone, `Hello ${client.name.split(' ')[0]}, this is Rence Homes following up on your interest.`)} icon={<MessageCircle className="h-3.5 w-3.5" />}>WhatsApp</Button>
@@ -95,12 +104,12 @@ export default function ClientDetailPage() {
                       <tr key={r.id} className="border-t border-line">
                         <Td className="tabular font-semibold text-ink">{r.ref}</Td>
                         <Td className="max-w-[200px] truncate">{r.listing_title}</Td>
-                        <Td className="text-xs text-ink-muted">{r.start_date ? `${fmtDate(r.start_date)} → ${fmtDate(r.end_date)}` : '—'}</Td>
+                        <Td className="text-xs text-ink-muted">{r.start_date ? `${fmtDate(r.start_date)} → ${fmtDate(r.end_date)}` : 'One-off sale'}</Td>
                         <Td className="tabular">{fmtKES(r.total)}</Td>
-                        <Td className="tabular text-brand-green">{fmtKES(r.paid)}</Td>
+                        <Td className="tabular text-brand-green">{fmtKES(r.paid)} <span className="text-[11px] text-ink-muted">({r.collection_pct ?? 0}%)</span></Td>
                         <Td className="tabular font-semibold">{fmtKES(r.balance)}</Td>
                         <Td><StatusPill status={r.status} /></Td>
-                        <Td>{can(role, 'write') && r.status !== 'cancelled' && <Button size="sm" variant="ghost" onClick={() => setPaymentOpen(true)} icon={<CreditCard className="h-3.5 w-3.5" />} aria-label="Record payment">Pay</Button>}</Td>
+                        <Td>{can(role, 'recordPayments') && r.status !== 'cancelled' && Number(r.balance || 0) > 0 && <Button size="sm" variant="ghost" onClick={() => { setSelectedReservationId(r.id); setPaymentOpen(true); }} icon={<CreditCard className="h-3.5 w-3.5" />} aria-label="Record payment">Pay</Button>}</Td>
                       </tr>
                     ))}
                   </tbody>
@@ -121,38 +130,42 @@ export default function ClientDetailPage() {
             )}
           </Card>
 
-          <Card padded={false}>
-            <div className="flex items-center justify-between px-5 py-4">
-              <h2 className="text-base font-bold text-ink">Viewings</h2>
-              {can(role, 'write') && <Button size="sm" variant="secondary" onClick={() => setViewingOpen(true)} icon={<CalendarPlus className="h-3.5 w-3.5" />}>Schedule</Button>}
-            </div>
-            {myViewings.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-muted">No viewings scheduled.</p> : (
-              <ul className="divide-y divide-line border-t border-line">
-                {myViewings.map((v) => (
-                  <li key={v.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
-                    <span><span className="font-semibold text-ink">{fmtDate(v.date)}</span> · {v.time} · {v.listing_title}</span>
-                    <StatusPill status={v.status} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          {can(role, 'viewViewings') && (
+            <Card padded={false}>
+              <div className="flex items-center justify-between px-5 py-4">
+                <h2 className="text-base font-bold text-ink">Viewings</h2>
+                {can(role, 'write') && <Button size="sm" variant="secondary" onClick={() => setViewingOpen(true)} icon={<CalendarPlus className="h-3.5 w-3.5" />}>Schedule</Button>}
+              </div>
+              {myViewings.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-muted">No viewings scheduled.</p> : (
+                <ul className="divide-y divide-line border-t border-line">
+                  {myViewings.map((v) => (
+                    <li key={v.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                      <span><span className="font-semibold text-ink">{fmtDate(v.date)}</span> · {v.time} · {v.listing_title}</span>
+                      <StatusPill status={v.status} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
 
-          <Card padded={false}>
-            <div className="px-5 py-4"><h2 className="text-base font-bold text-ink">Original enquiry</h2></div>
-            {myEnquiries.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-muted">This client was not created from an enquiry.</p> : (
-              <ul className="divide-y divide-line border-t border-line">
-                {myEnquiries.map((e) => <li key={e.id} className="px-5 py-3 text-sm"><StatusPill status={e.status} /><p className="mt-1.5 text-ink">“{e.message}”</p><p className="text-xs text-ink-muted">Received {fmtDate(e.created_at?.slice(0, 10))}</p></li>)}
-              </ul>
-            )}
-          </Card>
+          {can(role, 'viewEnquiries') && (
+            <Card padded={false}>
+              <div className="px-5 py-4"><h2 className="text-base font-bold text-ink">Original enquiry</h2></div>
+              {myEnquiries.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-muted">This client was not created from an enquiry.</p> : (
+                <ul className="divide-y divide-line border-t border-line">
+                  {myEnquiries.map((e) => <li key={e.id} className="px-5 py-3 text-sm"><StatusPill status={e.status} /><p className="mt-1.5 text-ink">“{e.message}”</p><p className="text-xs text-ink-muted">Received {fmtDate(e.created_at?.slice(0, 10))}</p></li>)}
+                </ul>
+              )}
+            </Card>
+          )}
         </div>
       </div>
 
-      <ClientForm open={editOpen} onClose={() => setEditOpen(false)} onSaved={() => window.location.reload()} initial={client} />
+      <ClientForm open={editOpen} onClose={() => setEditOpen(false)} onSaved={() => reloadClients()} initial={client} />
       <ViewingForm open={viewingOpen} onClose={() => setViewingOpen(false)} onSaved={() => reloadViewings()} defaultClientId={client.id} />
-      <ReservationForm open={reservationOpen} onClose={() => setReservationOpen(false)} onSaved={() => reloadReservations()} defaultClientId={client.id} />
-      <PaymentForm open={paymentOpen} onClose={() => setPaymentOpen(false)} onSaved={() => reloadPayments()} reservations={reservations || []} />
+      <ReservationForm open={reservationOpen} onClose={() => setReservationOpen(false)} onSaved={() => { reloadReservations(); reloadPayments(); }} defaultClientId={client.id} />
+      <PaymentForm open={paymentOpen} onClose={() => setPaymentOpen(false)} onSaved={() => { reloadPayments(); reloadReservations(); }} reservations={myReservations} defaultReservationId={selectedReservationId} />
       <div className="mt-8 text-xs text-ink-muted">
         Need to remove this client? Use the Clients list. Linked viewings, reservations or payments block deletion with a clear reason.{' '}
         <Link to="/portal/clients" className="font-semibold text-navy hover:underline">Back to clients</Link>

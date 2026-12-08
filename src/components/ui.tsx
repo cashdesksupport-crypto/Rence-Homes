@@ -46,7 +46,7 @@ export function Button({
   disabled,
   ...rest
 }: ButtonProps) {
-  const classes = `inline-flex items-center justify-center font-semibold transition-all duration-200 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 ${variantClass[variant]} ${sizeClass[size]} ${full ? 'w-full' : ''} ${className}`;
+  const classes = `inline-flex items-center justify-center whitespace-nowrap font-semibold transition-all duration-150 active:scale-[0.985] disabled:pointer-events-none disabled:opacity-60 ${variantClass[variant]} ${sizeClass[size]} ${full ? 'w-full' : ''} ${className}`;
   const inner = (
     <>
       {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : icon}
@@ -89,7 +89,7 @@ interface FieldProps {
 export function Field({ label, help, error, required, children, className = '', htmlFor }: FieldProps) {
   return (
     <div className={className}>
-      <label htmlFor={htmlFor} className="mb-1.5 block text-[12px] font-semibold uppercase tracking-wide text-ink-muted">
+      <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-semibold text-ink">
         {label}
         {required && <span className="text-danger"> *</span>}
       </label>
@@ -105,7 +105,7 @@ export function Field({ label, help, error, required, children, className = '', 
 }
 
 export const inputClass = (invalid?: boolean | null) =>
-  `block w-full rounded-lg border bg-white px-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/60 focus:outline-none focus:ring-2 h-11 ${
+  `block w-full rounded-lg border bg-white px-3 text-sm text-ink transition placeholder:text-ink-muted/60 focus:outline-none focus:ring-2 h-11 ${
     invalid ? 'border-danger focus:ring-danger/30' : 'border-line focus:border-navy focus:ring-navy/20'
   }`;
 
@@ -204,7 +204,7 @@ export function StatusPill({ status, className = '' }: { status: string | null |
   const label = status ? status.charAt(0).toUpperCase() + status.slice(1) : '—';
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ring-1 ring-inset ${
+      className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize ring-1 ring-inset ${
         STATUS_STYLE[status ?? ''] ?? 'bg-slate-100 text-slate-600 ring-slate-200'
       } ${className}`}
     >
@@ -214,7 +214,7 @@ export function StatusPill({ status, className = '' }: { status: string | null |
 }
 
 export function Card({ children, className = '', padded = true }: { children: ReactNode; className?: string; padded?: boolean }) {
-  return <div className={`rounded-xl bg-white shadow-card ring-1 ring-line ${padded ? 'p-5' : ''} ${className}`}>{children}</div>;
+  return <div className={`rounded-xl border border-line bg-white ${padded ? 'p-5' : ''} ${className}`}>{children}</div>;
 }
 
 interface StatProps {
@@ -235,11 +235,11 @@ const toneClass = {
 
 export function Stat({ label, value, hint, icon, tone = 'navy' }: StatProps) {
   return (
-    <Card className="flex items-start gap-4">
-      {icon && <span className={`rounded-xl p-2.5 ${toneClass[tone]}`}>{icon}</span>}
+    <Card className="flex items-start gap-3.5">
+      {icon && <span className={`shrink-0 rounded-lg p-2.5 ${toneClass[tone]}`}>{icon}</span>}
       <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</p>
-        <p className="tabular mt-1 truncate text-2xl font-bold text-ink">{value}</p>
+        <p className="text-xs font-medium text-ink-muted">{label}</p>
+        <p className="tabular mt-1 truncate text-xl font-bold text-ink sm:text-2xl">{value}</p>
         {hint && <p className="mt-0.5 text-xs text-ink-muted">{hint}</p>}
       </div>
     </Card>
@@ -248,10 +248,10 @@ export function Stat({ label, value, hint, icon, tone = 'navy' }: StatProps) {
 
 export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: string; actions?: ReactNode; eyebrow?: string }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-6 flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        {eyebrow && <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-brand-green">{eyebrow}</p>}
-        <h1 className="text-2xl font-bold text-ink sm:text-3xl">{title}</h1>
+        {eyebrow && <p className="mb-1 text-xs font-semibold text-brand-green">{eyebrow}</p>}
+        <h1 className="text-2xl font-bold text-ink sm:text-[28px]">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-sm text-ink-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

@@ -49,6 +49,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setProfile(null);
       setProfileError(err instanceof Error ? err.message : 'Could not load your staff profile.');
+      setAuthToken(null);
+      setUser(null);
+      await supabase.auth.signOut().catch(() => {});
     }
   }, []);
 

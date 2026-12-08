@@ -1,5 +1,5 @@
 import {
-  supabase, withHandler, authenticate, requireWrite, assertOwns, applyScope, logAudit, staffMap, withAgent, badRequest, notFound,
+  supabase, withHandler, authenticate, requireRoles, requireWrite, assertOwns, applyScope, logAudit, staffMap, withAgent, badRequest, notFound,
   text, isDate, forbidden,
 } from './helpers.js';
 
@@ -26,6 +26,7 @@ async function enrich(rows) {
 export default withHandler(async (req, res) => {
   if (req.method === 'GET') {
     const ctx = await authenticate(req);
+    requireRoles(ctx, ['admin', 'manager', 'agent', 'caretaker'], 'Your role does not have access to viewings.');
     const { data, error } = await applyScope(supabase.from('viewings').select('*'), ctx).order('date', { ascending: true }).order('time', { ascending: true });
     if (error) throw error;
     return enrich(data);

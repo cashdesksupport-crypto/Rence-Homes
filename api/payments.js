@@ -1,6 +1,6 @@
 import {
-  supabase, withHandler, authenticate, requireWrite, assertOwns, applyScope, enrichPayments, logAudit, notifyAdmins, badRequest, notFound,
-  text, num, isDate, forbidden, fmtMoney,
+  supabase, withHandler, authenticate, requireRoles, requirePaymentWrite, assertOwns, enrichPayments, syncReservationAndListingState,
+  logAudit, notifyAdmins, badRequest, notFound, text, num, isDate, fmtMoney,
 } from './helpers.js';
 
 export const PAYMENT_METHODS = ['M-Pesa', 'Bank transfer', 'Cash', 'Cheque', 'Card', 'Other'];
@@ -9,6 +9,7 @@ const PURPOSES = ['deposit', 'balance', 'full payment', 'other'];
 export default withHandler(async (req, res) => {
   if (req.method === 'GET') {
     const ctx = await authenticate(req);
+    requireRoles(ctx, ['admin', 'manager', 'agent', 'accountant', 'viewer'], 'Your role does not have access to payments.');
     let query = supabase.from('payments').select('*');
     if (ctx.role === 'agent') {
       const { data: own, error } = await supabase.from('reservations').select('id').eq('agent_id', ctx.staffId);
@@ -24,7 +25,7 @@ export default withHandler(async (req, res) => {
 
   if (req.method === 'POST') {
     const ctx = await authenticate(req);
-    requireWrite(ctx);
+    requirePaymentWrite(ctx);
     const body = req.body || {};
     const reservationId = Number(body.reservation_id);
     const { data: reservation, error } = await supabase.from('reservations').select('*').eq('id', reservationId).maybeSingle();
@@ -67,6 +68,9 @@ export default withHandler(async (req, res) => {
     const { data, error: insertError } = await supabase.from('payments').insert(row).select('*').single();
     if (insertError) throw insertError;
     await logAudit(ctx, 'payment.recorded', 'payments', data.id, { reservation_id: reservationId, amount, method, reference: row.reference });
+
+    await syncReservationAndListingState(reservationId, ctx);
+
     if (ctx.role === 'agent') {
       await notifyAdmins('payment', `${ctx.profile.name} recorded a ${method} payment of ${fmtMoney(amount)} on ${reservation.ref}.`, '/portal/payments');
     }
@@ -75,12 +79,15 @@ export default withHandler(async (req, res) => {
 
   if (req.method === 'DELETE') {
     const ctx = await authenticate(req);
-    if (ctx.role === 'agent') throw forbidden('Agents cannot delete payments. Ask a Manager or Administrator to correct a payment.');
+    requireRoles(ctx, ['admin', 'manager', 'accountant'], 'Only an Administrator, Manager or Accountant can delete payments.');
     const id = Number(req.body?.id);
     const { data: existing } = await supabase.from('payments').select('*').eq('id', id).maybeSingle();
     if (!existing) throw notFound('That payment no longer exists.');
     await supabase.from('payments').delete().eq('id', id);
     await logAudit(ctx, 'payment.deleted', 'payments', id, { amount: existing.amount, method: existing.method, reservation_id: existing.reservation_id });
+    if (existing.reservation_id) {
+      await syncReservationAndListingState(existing.reservation_id, ctx);
+    }
     return { ok: true };
   }
 

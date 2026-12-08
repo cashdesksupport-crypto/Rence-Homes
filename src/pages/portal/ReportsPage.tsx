@@ -20,7 +20,7 @@ interface ReportData {
   revenue_by_month: { month: string; total: number }[];
   revenue_by_type: Record<string, number>;
   enquiry_conversion: { total: number; won: number; lost: number; open: number; rate: number };
-  agents: { id: number; name: string; listings: number; published: number; clients: number; enquiries: number; won: number; reservations: number; reservation_value: number; collected: number }[];
+  agents: { id: number; name: string; listings: number; published: number; clients: number; enquiries: number; won: number; reservations: number; reservation_value: number; collected: number; commission_earned?: number; collection_rate?: number }[];
   fleet: { id: number; title: string; reg_no: string; status: string; insurance_expiry: string; next_service_date: string; current_mileage: number; next_service_mileage: number; driver_licence_expiry: string; compliance: string; alerts: { reason: string }[]; hires: number }[];
   outstanding_balances: { id: number; ref: string; client_name: string; listing_title: string; balance: number; status: string }[];
 }
@@ -67,10 +67,10 @@ export default function ReportsPage() {
     <>
       <PageHeader title="Reports" description={role === 'agent' ? 'Your own listings, clients, reservations and payments.' : 'Income by business line, outstanding balances, agent performance and fleet compliance — all live from the database.'} actions={<><Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={exportPayments}>Payments CSV</Button><Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={exportReservations}>Reservations CSV</Button></>} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Collected" value={fmtKES(t.collected)} icon={<CircleDollarSign className="h-5 w-5" />} tone="green" />
-        <Stat label="Outstanding" value={fmtKES(t.outstanding)} icon={<Wallet className="h-5 w-5" />} tone="red" />
-        <Stat label="Reservation value" value={fmtKES(t.reservation_value)} icon={<TrendingUp className="h-5 w-5" />} tone="navy" />
-        <Stat label="Enquiry conversion" value={`${data.enquiry_conversion.rate}%`} hint={`${data.enquiry_conversion.won} won of ${data.enquiry_conversion.total} enquiries`} icon={<MessageSquare className="h-5 w-5" />} tone="amber" />
+        <Stat label="Collected" value={fmtKES(t.collected)} hint={t.collection_rate !== undefined ? `${t.collection_rate}% collected · Net ${fmtKES(t.net_revenue ?? t.collected)}` : undefined} icon={<CircleDollarSign className="h-5 w-5" />} tone="green" />
+        <Stat label="Outstanding" value={fmtKES(t.outstanding)} hint={t.expected_monthly_instalments ? `Monthly plans: ${fmtKES(t.expected_monthly_instalments)}/mo` : undefined} icon={<Wallet className="h-5 w-5" />} tone="red" />
+        <Stat label="Sales & Reservation value" value={fmtKES(t.reservation_value)} hint={t.avg_deal_value ? `Avg deal ${fmtKES(t.avg_deal_value)} · ${t.closed_sales ?? 0} completed` : undefined} icon={<TrendingUp className="h-5 w-5" />} tone="navy" />
+        <Stat label="Commission & Conversion" value={fmtKES(t.commission_earned ?? 0)} hint={`${data.enquiry_conversion.rate}% enquiry win rate (${data.enquiry_conversion.won}/${data.enquiry_conversion.total})`} icon={<MessageSquare className="h-5 w-5" />} tone="amber" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
@@ -123,8 +123,8 @@ export default function ReportsPage() {
       {data.agents.length > 0 && (
         <Card className="mt-6" padded={false}>
           <div className="px-5 py-4"><h2 className="text-base font-bold text-ink">{role === 'agent' ? 'Your performance' : 'Agent performance'}</h2></div>
-          <div className="table-scroll border-t border-line"><table className="w-full"><thead><tr><Th>Agent</Th><Th>Listings</Th><Th>Live</Th><Th>Clients</Th><Th>Enquiries</Th><Th>Won</Th><Th>Reservations</Th><Th>Reservation value</Th><Th>Collected</Th></tr></thead><tbody>
-            {data.agents.map((a) => <tr key={a.id} className="border-t border-line"><Td><span className="flex items-center gap-2 font-semibold text-ink"><Avatar name={a.name} size={26} /> {a.name}</span></Td><Td className="tabular">{a.listings}</Td><Td className="tabular">{a.published}</Td><Td className="tabular">{a.clients}</Td><Td className="tabular">{a.enquiries}</Td><Td className="tabular">{a.won}</Td><Td className="tabular">{a.reservations}</Td><Td className="tabular">{fmtKES(a.reservation_value)}</Td><Td className="tabular font-semibold text-brand-green">{fmtKES(a.collected)}</Td></tr>)}
+          <div className="table-scroll border-t border-line"><table className="w-full"><thead><tr><Th>Agent</Th><Th>Listings</Th><Th>Live</Th><Th>Clients</Th><Th>Enquiries</Th><Th>Won</Th><Th>Reservations</Th><Th>Agreed value</Th><Th>Collected (%)</Th><Th>Commission</Th></tr></thead><tbody>
+            {data.agents.map((a) => <tr key={a.id} className="border-t border-line"><Td><span className="flex items-center gap-2 font-semibold text-ink"><Avatar name={a.name} size={26} /> {a.name}</span></Td><Td className="tabular">{a.listings}</Td><Td className="tabular">{a.published}</Td><Td className="tabular">{a.clients}</Td><Td className="tabular">{a.enquiries}</Td><Td className="tabular">{a.won}</Td><Td className="tabular">{a.reservations}</Td><Td className="tabular">{fmtKES(a.reservation_value)}</Td><Td className="tabular font-semibold text-brand-green">{fmtKES(a.collected)}{a.collection_rate !== undefined ? <span className="ml-1 text-xs font-normal text-ink-muted">({a.collection_rate}%)</span> : null}</Td><Td className="tabular font-semibold text-ink">{fmtKES(a.commission_earned ?? 0)}</Td></tr>)}
           </tbody></table></div>
         </Card>
       )}

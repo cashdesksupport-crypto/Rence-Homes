@@ -74,9 +74,13 @@ export default function ViewingsPage() {
                 <Td className="max-w-[220px] truncate">{v.listing_title}</Td>
                 <Td>{v.agent_name ?? '—'}</Td>
                 <Td>
-                  <Select value={v.status} onChange={(e) => setStatus(v, e.target.value)} className="h-9 w-36 text-xs" aria-label="Viewing status">
-                    {['scheduled', 'confirmed', 'completed', 'cancelled', 'no show'].map((s) => <option key={s} value={s}>{s}</option>)}
-                  </Select>
+                  {can(role, 'write') ? (
+                    <Select value={v.status} onChange={(e) => setStatus(v, e.target.value)} className="h-9 w-36 text-xs" aria-label="Viewing status">
+                      {['scheduled', 'confirmed', 'completed', 'cancelled', 'no show'].map((s) => <option key={s} value={s}>{s}</option>)}
+                    </Select>
+                  ) : (
+                    <StatusPill status={v.status} />
+                  )}
                 </Td>
                 <Td>
                   <div className="flex justify-end gap-1.5">

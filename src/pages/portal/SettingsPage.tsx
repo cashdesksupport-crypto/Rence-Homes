@@ -117,12 +117,12 @@ export default function SettingsPage() {
           <Card>
             <h2 className="flex items-center gap-2 text-base font-bold text-ink"><Sparkles className="h-4 w-4 text-navy" /> Sample records</h2>
             <p className="mt-1 text-xs text-ink-muted">Sample house, stay and car records are marked “Sample” so they are not mistaken for real inventory.</p>
-            {role === 'admin' && <div className="mt-3 flex gap-2"><Button size="sm" variant="secondary" loading={busy} onClick={() => samples('load-samples')}>Load samples</Button><Button size="sm" variant="secondary" loading={busy} onClick={() => samples('remove-samples')} icon={<Trash2 className="h-3.5 w-3.5" />}>Remove samples</Button></div>}
+            {(role === 'admin' || role === 'dev') && <div className="mt-3 flex gap-2"><Button size="sm" variant="secondary" loading={busy} onClick={() => samples('load-samples')}>Load samples</Button><Button size="sm" variant="secondary" loading={busy} onClick={() => samples('remove-samples')} icon={<Trash2 className="h-3.5 w-3.5" />}>Remove samples</Button></div>}
           </Card>
           <Card>
             <h2 className="flex items-center gap-2 text-base font-bold text-ink"><Download className="h-4 w-4 text-navy" /> Backup</h2>
             <p className="mt-1 text-xs text-ink-muted">Download every table as JSON. Passwords are never included.</p>
-            {role === 'admin' ? <Button className="mt-3" loading={busy} onClick={download}>Download backup</Button> : <p className="mt-3 text-xs text-ink-muted">Only Administrators can download backups.</p>}
+            {(role === 'admin' || role === 'dev') ? <Button className="mt-3" loading={busy} onClick={download}>Download backup</Button> : <p className="mt-3 text-xs text-ink-muted">Only Administrators can download backups.</p>}
           </Card>
         </div>
       </div>

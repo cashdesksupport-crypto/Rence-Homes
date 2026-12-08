@@ -27,7 +27,9 @@ export const conflict = (message) => new HttpError(409, message);
 
 export function withHandler(fn) {
   return async (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (String(req.url || '').startsWith('/api/public')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     if (req.method === 'OPTIONS') return res.status(204).end();
@@ -44,17 +46,29 @@ export function withHandler(fn) {
 
 /* ------------------------------ Authentication ------------------------------ */
 
-export const ROLES = ['admin', 'manager', 'agent', 'accountant', 'viewer'];
+export const ROLES = ['dev', 'admin', 'manager', 'agent', 'accountant', 'caretaker', 'viewer'];
 export const ROLE_LABEL = {
+  dev: 'Dev & Maintenance',
   admin: 'Admin',
   manager: 'Manager',
   agent: 'Agent',
   accountant: 'Accountant',
+  caretaker: 'Caretaker',
   viewer: 'Viewer',
 };
 
-const WRITE_ROLES = new Set(['admin', 'manager', 'agent']);
-const MANAGER_ROLES = new Set(['admin', 'manager']);
+const WRITE_ROLES = new Set(['dev', 'admin', 'manager', 'agent']);
+const PAYMENT_ROLES = new Set(['dev', 'admin', 'manager', 'agent', 'accountant']);
+const MANAGER_ROLES = new Set(['dev', 'admin', 'manager']);
+const ADMIN_ROLES = new Set(['dev', 'admin']);
+
+export function normalizePhone(p) {
+  const digits = String(p ?? '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10 && digits.startsWith('0')) return `254${digits.slice(1)}`;
+  if (digits.length === 9 && (digits.startsWith('7') || digits.startsWith('1'))) return `254${digits}`;
+  return digits;
+}
 
 /** Verifies the Supabase JWT, loads the staff profile and links it to the auth user when needed. */
 export async function authenticate(req) {
@@ -93,20 +107,31 @@ export async function authenticate(req) {
     profile,
     staffId: profile.id,
     role: profile.role,
-    isAdmin: profile.role === 'admin',
+    isDev: profile.role === 'dev',
+    isAdmin: ADMIN_ROLES.has(profile.role),
     isManager: profile.role === 'manager',
     isAgent: profile.role === 'agent',
   };
 }
 
+export function requireRoles(ctx, allowed, message = 'Your role does not have access to this module.') {
+  if (ctx.role === 'dev' && (allowed.includes('admin') || allowed.includes('dev'))) return;
+  if (!allowed.includes(ctx.role)) throw forbidden(message);
+}
 export function requireWrite(ctx) {
   if (!WRITE_ROLES.has(ctx.role)) throw forbidden('Your role has read-only access.');
+}
+export function requirePaymentWrite(ctx) {
+  if (!PAYMENT_ROLES.has(ctx.role)) throw forbidden('Your role cannot record payments.');
 }
 export function requireManager(ctx) {
   if (!MANAGER_ROLES.has(ctx.role)) throw forbidden('Only an Administrator or Manager can do that.');
 }
 export function requireAdmin(ctx) {
-  if (ctx.role !== 'admin') throw forbidden('Only an Administrator can do that.');
+  if (!ADMIN_ROLES.has(ctx.role)) throw forbidden('Only an Administrator or Dev & Maintenance can do that.');
+}
+export function requireDev(ctx) {
+  if (ctx.role !== 'dev') throw forbidden('Only Dev & Maintenance can access this resource.');
 }
 export function requireNotAgent(ctx) {
   if (ctx.role === 'agent') throw forbidden('Agents can only work with their own records.');
@@ -156,7 +181,7 @@ export async function notify(staffIds, type, message, link = null) {
 }
 
 export async function adminIds() {
-  const { data } = await supabase.from('staff').select('id').eq('role', 'admin').eq('status', 'active');
+  const { data } = await supabase.from('staff').select('id').in('role', ['dev', 'admin']).eq('status', 'active');
   return (data || []).map((r) => r.id);
 }
 
@@ -190,23 +215,37 @@ async function fetchWhere(table, columns, column, values) {
   return data || [];
 }
 
+export function defaultCommissionRate(type) {
+  return type === 'land' || type === 'house' ? 5 : 0;
+}
+
+export function isOneOffSaleListing(listing) {
+  if (!listing) return false;
+  return listing.type === 'land' || (listing.type === 'house' && listing.deal !== 'rent');
+}
+
 export async function enrichReservations(rows) {
   if (!rows?.length) return [];
   const [clients, listings, staff, payments] = await Promise.all([
     fetchWhere('clients', 'id, name, phone', 'id', rows.map((r) => r.client_id)),
-    fetchWhere('listings', 'id, title, type', 'id', rows.map((r) => r.listing_id)),
+    fetchWhere('listings', 'id, title, type, price, nightly_rate, daily_rate, deal', 'id', rows.map((r) => r.listing_id)),
     staffMap(),
     fetchWhere('payments', 'reservation_id, amount, status', 'reservation_id', rows.map((r) => r.id)),
   ]);
   const clientById = Object.fromEntries(clients.map((c) => [c.id, c]));
   const listingById = Object.fromEntries(listings.map((l) => [l.id, l]));
   const paidBy = {};
+  const pendingBy = {};
   for (const p of payments) {
-    if (p.status !== 'received') continue;
-    paidBy[p.reservation_id] = (paidBy[p.reservation_id] || 0) + Number(p.amount || 0);
+    if (p.status === 'received') {
+      paidBy[p.reservation_id] = (paidBy[p.reservation_id] || 0) + Number(p.amount || 0);
+    } else if (p.status === 'pending') {
+      pendingBy[p.reservation_id] = (pendingBy[p.reservation_id] || 0) + Number(p.amount || 0);
+    }
   }
   return rows.map((r) => {
     const paid = paidBy[r.id] || 0;
+    const pendingPaid = pendingBy[r.id] || 0;
     const listing = listingById[r.listing_id];
     const client = clientById[r.client_id];
     const agent = r.agent_id ? staff[r.agent_id] : null;
@@ -214,6 +253,28 @@ export async function enrichReservations(rows) {
       r.start_date && r.end_date
         ? Math.round((Date.parse(`${r.end_date}T00:00:00Z`) - Date.parse(`${r.start_date}T00:00:00Z`)) / 86400000)
         : null;
+    const total = Number(r.total || 0);
+    const discount = Math.max(0, Number(r.discount || 0));
+    const subtotal = r.subtotal != null ? Number(r.subtotal) : total + discount;
+    const balance = Math.max(0, total - paid);
+    const collectionPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+    const parsedMonths =
+      r.instalment_months != null
+        ? Number(r.instalment_months)
+        : (() => {
+            const match = String(r.payment_plan || '').match(/(\d+)\s*(?:monthly|months?|instalments?)/i);
+            return match ? Number(match[1]) : 0;
+          })();
+    const instalmentMonths = Number.isFinite(parsedMonths) && parsedMonths > 0 ? parsedMonths : 0;
+    const monthlyInstalment = instalmentMonths > 0 && balance > 0 ? Math.ceil(balance / instalmentMonths) : 0;
+    const commissionRate =
+      r.commission_rate != null && r.commission_rate !== ''
+        ? Number(r.commission_rate)
+        : defaultCommissionRate(listing?.type);
+    const commissionTotal = Math.round(total * (commissionRate / 100));
+    const commissionEarned = Math.round(Math.min(paid, total) * (commissionRate / 100));
+    const netRevenue = Math.max(0, paid - commissionEarned);
+
     return {
       ...r,
       client_name: client?.name ?? null,
@@ -222,10 +283,99 @@ export async function enrichReservations(rows) {
       listing_type: listing?.type ?? null,
       agent_name: agent?.name ?? null,
       nights,
+      subtotal,
+      discount,
       paid,
-      balance: Math.max(0, Number(r.total || 0) - paid),
+      pending_paid: pendingPaid,
+      balance,
+      collection_pct: collectionPct,
+      instalment_months: instalmentMonths || null,
+      monthly_instalment: monthlyInstalment,
+      commission_rate: commissionRate,
+      commission_total: commissionTotal,
+      commission_earned: commissionEarned,
+      net_revenue: netRevenue,
     };
   });
+}
+
+/**
+ * Automatically recalculates reservation status (active / completed) from received payments,
+ * and syncs one-off sale listings (land, house-for-sale) between published -> reserved -> sold.
+ */
+export async function syncReservationAndListingState(reservationId, ctx = null) {
+  const { data: reservation } = await supabase.from('reservations').select('*').eq('id', reservationId).maybeSingle();
+  if (!reservation) return null;
+
+  const [{ data: listing }, { data: payments }] = await Promise.all([
+    supabase.from('listings').select('*').eq('id', reservation.listing_id).maybeSingle(),
+    supabase.from('payments').select('amount, status').eq('reservation_id', reservationId),
+  ]);
+
+  const paid = (payments || [])
+    .filter((p) => p.status === 'received')
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const total = Number(reservation.total || 0);
+
+  let nextResStatus = reservation.status;
+  if (reservation.status !== 'cancelled') {
+    if (total > 0 && paid >= total - 0.5) {
+      nextResStatus = 'completed';
+    } else if (paid > 0 && reservation.status === 'reserved') {
+      nextResStatus = 'active';
+    } else if (paid < total - 0.5 && reservation.status === 'completed') {
+      nextResStatus = 'active';
+    }
+  }
+
+  if (nextResStatus !== reservation.status) {
+    await supabase.from('reservations').update({ status: nextResStatus }).eq('id', reservationId);
+    await logAudit(ctx, 'reservation.auto_status', 'reservations', reservationId, {
+      ref: reservation.ref,
+      from: reservation.status,
+      to: nextResStatus,
+      paid,
+      total,
+    });
+  }
+
+  if (listing && isOneOffSaleListing(listing) && !['draft', 'pending', 'archived', 'maintenance'].includes(listing.status)) {
+    const { data: siblingReservations } = await supabase
+      .from('reservations')
+      .select('id, status')
+      .eq('listing_id', listing.id);
+    const activeList = (siblingReservations || []).map((r) => (r.id === reservationId ? { ...r, status: nextResStatus } : r));
+
+    const hasCompleted = activeList.some((r) => r.status === 'completed');
+    const hasOpen = activeList.some((r) => r.status === 'reserved' || r.status === 'active');
+
+    let nextListingStatus = listing.status;
+    if (hasCompleted) nextListingStatus = 'sold';
+    else if (hasOpen) nextListingStatus = 'reserved';
+    else if (listing.status === 'reserved' || listing.status === 'sold') nextListingStatus = 'published';
+
+    if (nextListingStatus !== listing.status) {
+      await supabase
+        .from('listings')
+        .update({ status: nextListingStatus, updated_at: new Date().toISOString() })
+        .eq('id', listing.id);
+      await logAudit(ctx, 'listing.auto_status', 'listings', listing.id, {
+        title: listing.title,
+        from: listing.status,
+        to: nextListingStatus,
+        reason: reservation.ref,
+      });
+      if (nextListingStatus === 'sold') {
+        await notifyAdmins(
+          'reservation',
+          `${listing.title} is now Sold (full payment received on ${reservation.ref}).`,
+          '/portal/reservations',
+        );
+      }
+    }
+  }
+
+  return { paid, total, reservationStatus: nextResStatus };
 }
 
 export async function enrichPayments(rows) {
@@ -382,12 +532,17 @@ export function listingRate(listing) {
   return Number(listing.price) || 0;
 }
 
-export function computedTotal(listing, startDate, endDate, agreed) {
-  if (agreed !== null && agreed !== undefined && agreed !== '') return Number(agreed);
+export function computedSubtotal(listing, startDate, endDate) {
   if ((listing.type === 'stay' || listing.type === 'car') && startDate && endDate) {
-    return listingRate(listing) * daysBetween(startDate, endDate);
+    return Math.max(0, Math.round(listingRate(listing) * Math.max(1, daysBetween(startDate, endDate))));
   }
-  return Number(listing.price) || 0;
+  return Math.max(0, Math.round(Number(listing.price) || 0));
+}
+
+export function computedTotal(listing, startDate, endDate, agreed, discount = 0) {
+  if (agreed !== null && agreed !== undefined && agreed !== '') return Math.max(0, Math.round(Number(agreed)));
+  const sub = computedSubtotal(listing, startDate, endDate);
+  return Math.max(0, sub - Math.max(0, Math.round(Number(discount || 0))));
 }
 
 const TYPE_FIELDS = {
@@ -554,6 +709,11 @@ export function fleetAlerts(cars, today) {
 
 export async function countActiveAdmins() {
   const { count } = await supabase.from('staff').select('id', { count: 'exact' }).eq('role', 'admin').eq('status', 'active');
+  return count || 0;
+}
+
+export async function countActiveDevs() {
+  const { count } = await supabase.from('staff').select('id', { count: 'exact' }).eq('role', 'dev').eq('status', 'active');
   return count || 0;
 }
 

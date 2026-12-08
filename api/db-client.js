@@ -29,10 +29,10 @@ function createSeedData() {
       {
         id: 1,
         auth_user_id: 'auth-admin-1',
-        name: 'Rence Admin',
-        email: 'admin@rencehomes.co.ke',
-        phone: '0700 288825',
-        role: 'admin',
+        name: 'Charles (Dev & Maintenance)',
+        email: 'charlescanva555@gmail.com',
+        phone: '0111228077',
+        role: 'dev',
         status: 'active',
         can_view_all_clients: true,
         is_sample: false,
@@ -73,6 +73,42 @@ function createSeedData() {
         can_view_all_clients: true,
         is_sample: false,
         created_at: '2026-02-10T08:00:00.000Z',
+      },
+      {
+        id: 5,
+        auth_user_id: 'auth-mgr-5',
+        name: 'David Kamau',
+        email: 'manager@rencehomes.co.ke',
+        phone: '0720 111 222',
+        role: 'manager',
+        status: 'active',
+        can_view_all_clients: true,
+        is_sample: false,
+        created_at: '2026-02-12T08:00:00.000Z',
+      },
+      {
+        id: 6,
+        auth_user_id: 'auth-caretaker-6',
+        name: 'Samuel Kariuki',
+        email: 'caretaker@rencehomes.co.ke',
+        phone: '0721 333 444',
+        role: 'caretaker',
+        status: 'active',
+        can_view_all_clients: false,
+        is_sample: false,
+        created_at: '2026-02-14T08:00:00.000Z',
+      },
+      {
+        id: 7,
+        auth_user_id: 'auth-viewer-7',
+        name: 'Faith Wambui',
+        email: 'viewer@rencehomes.co.ke',
+        phone: '0722 555 666',
+        role: 'viewer',
+        status: 'active',
+        can_view_all_clients: true,
+        is_sample: false,
+        created_at: '2026-02-16T08:00:00.000Z',
       },
     ],
     projects: [
@@ -672,21 +708,134 @@ function createSeedData() {
   };
 }
 
+const DB_FILE = path.resolve(process.cwd(), '.data', 'rence-db.json');
+
+const SEED_PASSWORDS = new Map([
+  ['auth-admin-1', 'p1Admin@renceltd'],
+  ['auth-agent-2', 'AgentJane2026!'],
+  ['auth-agent-3', 'AgentPeter2026!'],
+  ['auth-acct-4', 'Accounts2026!'],
+  ['auth-mgr-5', 'Manager2026!'],
+  ['auth-caretaker-6', 'Caretaker2026!'],
+  ['auth-viewer-7', 'Viewer2026!'],
+]);
+
+const HASH_PREFIX = 'scrypt$';
+
+function hashPassword(plain) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(plain), salt, 64).toString('hex');
+  return `${HASH_PREFIX}${salt}$${derived}`;
+}
+
+function verifyPassword(plain, stored) {
+  if (!stored || typeof stored !== 'string') return false;
+  if (!stored.startsWith(HASH_PREFIX)) {
+    return stored === String(plain);
+  }
+  const [, salt, hex] = stored.split('$');
+  if (!salt || !hex) return false;
+  try {
+    const derived = crypto.scryptSync(String(plain), salt, 64);
+    const expected = Buffer.from(hex, 'hex');
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function hashCode(code) {
+  return crypto.createHash('sha256').update(String(code)).digest('hex');
+}
+
+function persistState(dbState) {
+  try {
+    fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+    const snapshot = {
+      tables: dbState.tables,
+      nextIds: dbState.nextIds,
+      passwords: Array.from(dbState.passwords.entries()),
+    };
+    fs.writeFileSync(DB_FILE, JSON.stringify(snapshot, null, 2), 'utf8');
+  } catch (err) {
+    console.error('[db-client] failed to persist state:', err?.message);
+  }
+}
+
+function initState() {
+  const seed = createSeedData();
+  let tables = seed;
+  let nextIds = {};
+  const passwords = new Map();
+
+  if (fs.existsSync(DB_FILE)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+      if (parsed?.tables && typeof parsed.tables === 'object') {
+        tables = { ...seed, ...parsed.tables };
+      }
+      if (parsed?.nextIds && typeof parsed.nextIds === 'object') {
+        nextIds = parsed.nextIds;
+      }
+      if (Array.isArray(parsed?.passwords)) {
+        for (const [uid, val] of parsed.passwords) {
+          if (typeof val === 'string' && val) {
+            passwords.set(uid, val.startsWith(HASH_PREFIX) ? val : hashPassword(val));
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[db-client] could not read saved database, starting fresh:', err?.message);
+    }
+  }
+
+  for (const [uid, rawPw] of SEED_PASSWORDS.entries()) {
+    if (!passwords.has(uid)) {
+      passwords.set(uid, hashPassword(rawPw));
+    }
+  }
+
+  // Ensure Primary Owner / Dev & Maintenance (0111228077 / charlescanva555@gmail.com) and default roles are present
+  const primary = tables.staff.find((s) => s.auth_user_id === 'auth-admin-1' || s.id === 1);
+  if (primary) {
+    primary.role = 'dev';
+    primary.phone = '0111228077';
+    primary.email = 'charlescanva555@gmail.com';
+    primary.can_view_all_clients = true;
+    primary.status = 'active';
+    if (!primary.name || primary.name === 'Primary Admin' || primary.name === 'Rence Admin') {
+      primary.name = 'Charles (Dev & Maintenance)';
+    }
+    const existingStored = passwords.get(primary.auth_user_id);
+    if (!existingStored || verifyPassword('RenceAdmin2026!', existingStored)) {
+      passwords.set(primary.auth_user_id, hashPassword('p1Admin@renceltd'));
+    }
+  }
+  for (const seedStaff of seed.staff) {
+    const exists = tables.staff.some(
+      (s) => s.auth_user_id === seedStaff.auth_user_id || s.email?.toLowerCase() === seedStaff.email.toLowerCase(),
+    );
+    if (!exists) {
+      const maxId = tables.staff.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
+      tables.staff.push({ ...seedStaff, id: Math.max(seedStaff.id, maxId + 1) });
+      if (seedStaff.auth_user_id && SEED_PASSWORDS.has(seedStaff.auth_user_id)) {
+        passwords.set(seedStaff.auth_user_id, hashPassword(SEED_PASSWORDS.get(seedStaff.auth_user_id)));
+      }
+    }
+  }
+  for (const [k, rows] of Object.entries(tables)) {
+    const maxId = rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
+    nextIds[k] = Math.max(Number(nextIds[k]) || 0, maxId + 1);
+  }
+
+  const dbState = { tables, nextIds, passwords, tokens: new Map(), authCodes: new Map() };
+  persistState(dbState);
+  return dbState;
+}
+
 const g = globalThis;
 if (!g.__RENCE_MOCK_DB__) {
-  const tables = createSeedData();
-  const nextIds = {};
-  for (const [k, rows] of Object.entries(tables)) {
-    nextIds[k] = rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1;
-  }
-  const passwords = new Map([
-    ['auth-admin-1', 'RenceAdmin2026!'],
-    ['auth-agent-2', 'AgentJane2026!'],
-    ['auth-agent-3', 'AgentPeter2026!'],
-    ['auth-acct-4', 'Accounts2026!'],
-  ]);
-  const tokens = new Map();
-  g.__RENCE_MOCK_DB__ = { tables, nextIds, passwords, tokens };
+  g.__RENCE_MOCK_DB__ = initState();
 }
 
 const state = g.__RENCE_MOCK_DB__;
@@ -877,6 +1026,7 @@ class QueryBuilder {
         rows.push(row);
         return projectRow(row, this.selectCols);
       });
+      if (created.length) persistState(state);
       if (this.expectSingle || this.expectMaybeSingle) {
         return { data: created[0] ?? null, count: created.length, error: null };
       }
@@ -891,6 +1041,7 @@ class QueryBuilder {
           updated.push(projectRow(rows[i], this.selectCols));
         }
       }
+      if (updated.length) persistState(state);
       if (this.expectSingle) {
         if (!updated.length) return { data: null, error: { message: 'No matching row found.' } };
         return { data: updated[0], error: null };
@@ -909,6 +1060,7 @@ class QueryBuilder {
           rows.splice(i, 1);
         }
       }
+      if (deleted.length) persistState(state);
       return { data: deleted, error: null };
     }
 
@@ -991,15 +1143,20 @@ const mockSupabase = {
       });
 
       const staff =
-        candidates.find((s) => s.auth_user_id && state.passwords.get(s.auth_user_id) === password && s.status !== 'disabled') ||
-        candidates.find((s) => s.auth_user_id && state.passwords.get(s.auth_user_id) === password) ||
+        candidates.find((s) => s.auth_user_id && verifyPassword(password, state.passwords.get(s.auth_user_id)) && s.status !== 'disabled') ||
+        candidates.find((s) => s.auth_user_id && verifyPassword(password, state.passwords.get(s.auth_user_id))) ||
         null;
 
       if (!staff || !staff.auth_user_id) {
         return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } };
       }
       if (staff.status === 'disabled') {
-        return { data: { user: null, session: null }, error: { message: 'This account has been disabled. Contact your Administrator.' } };
+        return { data: { user: null, session: null }, error: { message: 'This account has been disabled. Contact Dev & Maintenance or an Administrator.' } };
+      }
+      const storedPw = state.passwords.get(staff.auth_user_id);
+      if (storedPw && !storedPw.startsWith(HASH_PREFIX)) {
+        state.passwords.set(staff.auth_user_id, hashPassword(password));
+        persistState(state);
       }
       const user = { id: staff.auth_user_id, email: staff.email };
       const access_token = makeToken(user);
@@ -1016,7 +1173,8 @@ const mockSupabase = {
         return { data: { user: null, session: null }, error: { message: 'User already registered.' } };
       }
       const uid = `auth-${crypto.randomUUID()}`;
-      state.passwords.set(uid, password);
+      state.passwords.set(uid, hashPassword(password));
+      persistState(state);
       const user = { id: uid, email: norm };
       const access_token = makeToken(user);
       state.tokens.set(access_token, user);
@@ -1025,20 +1183,122 @@ const mockSupabase = {
         error: null,
       };
     },
+    async issueSessionForStaff(staff) {
+      if (!staff) throw new Error('Staff account not found.');
+      if (!staff.auth_user_id) {
+        staff.auth_user_id = `auth-${crypto.randomUUID()}`;
+        persistState(state);
+      }
+      const user = { id: staff.auth_user_id, email: staff.email };
+      const access_token = makeToken(user);
+      state.tokens.set(access_token, user);
+      return { user, session: { access_token, refresh_token: access_token, user } };
+    },
+    verifyStaffPassword(authUserId, plainPassword) {
+      if (!authUserId) return false;
+      return verifyPassword(plainPassword, state.passwords.get(authUserId));
+    },
+    async updateOwnPassword(authUserId, newPassword) {
+      if (!authUserId) return { error: { message: 'Missing auth user id.' } };
+      state.passwords.set(authUserId, hashPassword(newPassword));
+      persistState(state);
+      return { error: null };
+    },
+    createEmailCode(email, purpose) {
+      const norm = String(email || '').trim().toLowerCase();
+      const code = String(crypto.randomInt(100000, 1000000));
+      const key = `${purpose}:${norm}`;
+      state.authCodes.set(key, {
+        codeHash: hashCode(code),
+        email: norm,
+        purpose,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        attempts: 0,
+      });
+      return code;
+    },
+    verifyEmailCode(email, code, purpose) {
+      const norm = String(email || '').trim().toLowerCase();
+      const key = `${purpose}:${norm}`;
+      const record = state.authCodes.get(key);
+      if (!record) return { ok: false, error: 'No active verification code found. Request a new code.' };
+      if (Date.now() > record.expiresAt) {
+        state.authCodes.delete(key);
+        return { ok: false, error: 'That verification code has expired. Request a new code.' };
+      }
+      if (record.attempts >= 5) {
+        state.authCodes.delete(key);
+        return { ok: false, error: 'Too many incorrect code attempts. Request a new code.' };
+      }
+      record.attempts += 1;
+      const incoming = hashCode(String(code || '').trim());
+      if (incoming !== record.codeHash) {
+        return { ok: false, error: 'Incorrect verification code.' };
+      }
+      state.authCodes.delete(key);
+      return { ok: true };
+    },
+    cleanupExpiredCodes() {
+      const now = Date.now();
+      let removed = 0;
+      for (const [k, rec] of state.authCodes.entries()) {
+        if (now > rec.expiresAt) {
+          state.authCodes.delete(k);
+          removed += 1;
+        }
+      }
+      return removed;
+    },
+    getDiagnostics() {
+      let dbFileBytes = 0;
+      let dbFileUpdatedAt = null;
+      let dbWritable = false;
+      try {
+        const stat = fs.statSync(DB_FILE);
+        dbFileBytes = stat.size;
+        dbFileUpdatedAt = stat.mtime.toISOString();
+        fs.accessSync(DB_FILE, fs.constants.W_OK);
+        dbWritable = true;
+      } catch {
+        dbWritable = false;
+      }
+      const tableCounts = Object.fromEntries(
+        Object.entries(state.tables).map(([name, rows]) => [name, Array.isArray(rows) ? rows.length : 0]),
+      );
+      const hashedCount = Array.from(state.passwords.values()).filter(
+        (v) => typeof v === 'string' && v.startsWith(HASH_PREFIX),
+      ).length;
+      const now = Date.now();
+      const pendingCodes = Array.from(state.authCodes.values()).filter((c) => c.expiresAt > now).length;
+      return {
+        storageMode: 'Persistent JSON Store (.data/rence-db.json)',
+        dbFileBytes,
+        dbFileUpdatedAt,
+        dbWritable,
+        tableCounts,
+        activeSessions: state.tokens.size,
+        pendingCodes,
+        passwordCount: state.passwords.size,
+        hashedPasswordCount: hashedCount,
+      };
+    },
     admin: {
       async createUser({ email, password }) {
         const norm = String(email || '').trim().toLowerCase();
         const uid = `auth-${crypto.randomUUID()}`;
-        state.passwords.set(uid, password);
+        state.passwords.set(uid, hashPassword(password));
+        persistState(state);
         return { data: { user: { id: uid, email: norm } }, error: null };
       },
       async updateUserById(uid, { password }) {
         if (!uid) return { data: null, error: { message: 'Missing user id.' } };
-        state.passwords.set(uid, password);
+        state.passwords.set(uid, hashPassword(password));
+        persistState(state);
         return { data: { user: { id: uid } }, error: null };
       },
       async deleteUser(uid) {
         state.passwords.delete(uid);
+        persistState(state);
         return { data: {}, error: null };
       },
     },

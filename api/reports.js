@@ -1,12 +1,16 @@
 import {
-  supabase, withHandler, authenticate, applyScope, enrichReservations, fleetAlerts, staffMap, todayISO, addDays,
+  supabase, withHandler, authenticate, requireRoles, applyScope, enrichReservations, fleetAlerts, staffMap, todayISO, addDays,
 } from './helpers.js';
 
 export default withHandler(async (req) => {
   const ctx = await authenticate(req);
+  requireRoles(ctx, ['admin', 'manager', 'agent', 'accountant', 'viewer'], 'Your role does not have access to financial and sales reports.');
   const today = todayISO();
 
-  const reservationIdsPromise = applyScope(supabase.from('reservations').select('id, agent_id, client_id, listing_id, status, total, start_date, end_date, created_at, ref, payment_plan, notes'), ctx);
+  const reservationIdsPromise = applyScope(
+    supabase.from('reservations').select('id, agent_id, client_id, listing_id, status, subtotal, discount, total, instalment_months, commission_rate, start_date, end_date, created_at, ref, payment_plan, notes'),
+    ctx,
+  );
   const [listings, enquiries, clients, viewings, reservationResult, staff] = await Promise.all([
     applyScope(supabase.from('listings').select('*'), ctx),
     applyScope(supabase.from('enquiries').select('*'), ctx),
@@ -77,8 +81,12 @@ export default withHandler(async (req) => {
     .filter((s) => s.role === 'agent' && (ctx.role !== 'agent' || s.id === ctx.staffId))
     .map((agent) => {
       const agentRes = reservations.filter((r) => r.agent_id === agent.id);
+      const activeAgentRes = agentRes.filter((r) => r.status !== 'cancelled');
       const ids = new Set(agentRes.map((r) => r.id));
       const agentEnquiries = (enquiries.data || []).filter((e) => e.agent_id === agent.id);
+      const reservationValue = activeAgentRes.reduce((s, r) => s + Number(r.total || 0), 0);
+      const collected = received.filter((p) => ids.has(p.reservation_id)).reduce((s, p) => s + Number(p.amount || 0), 0);
+      const commissionEarned = activeAgentRes.reduce((s, r) => s + Number(r.commission_earned || 0), 0);
       return {
         id: agent.id,
         name: agent.name,
@@ -88,8 +96,10 @@ export default withHandler(async (req) => {
         enquiries: agentEnquiries.length,
         won: agentEnquiries.filter((e) => e.status === 'won').length,
         reservations: agentRes.length,
-        reservation_value: agentRes.filter((r) => r.status !== 'cancelled').reduce((s, r) => s + Number(r.total || 0), 0),
-        collected: received.filter((p) => ids.has(p.reservation_id)).reduce((s, p) => s + Number(p.amount || 0), 0),
+        reservation_value: reservationValue,
+        collected,
+        commission_earned: commissionEarned,
+        collection_rate: reservationValue > 0 ? Math.min(100, Math.round((collected / reservationValue) * 100)) : 0,
       };
     });
 
@@ -112,6 +122,16 @@ export default withHandler(async (req) => {
     };
   });
 
+  const activeReservations = reservations.filter((r) => r.status !== 'cancelled');
+  const reservationValue = activeReservations.reduce((s, r) => s + Number(r.total || 0), 0);
+  const collectedTotal = received.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const outstandingTotal = activeReservations.reduce((s, r) => s + Number(r.balance || 0), 0);
+  const commissionEarned = activeReservations.reduce((s, r) => s + Number(r.commission_earned || 0), 0);
+  const netRevenue = Math.max(0, collectedTotal - commissionEarned);
+  const collectionRate = reservationValue > 0 ? Math.min(100, Math.round((collectedTotal / reservationValue) * 100)) : 0;
+  const avgDealValue = activeReservations.length ? Math.round(reservationValue / activeReservations.length) : 0;
+  const expectedMonthlyInstalments = activeReservations.reduce((s, r) => s + Number(r.monthly_instalment || 0), 0);
+
   return {
     generated_at: new Date().toISOString(),
     totals: {
@@ -123,9 +143,15 @@ export default withHandler(async (req) => {
       clients: (clients.data || []).length,
       viewings: (viewings.data || []).length,
       reservations: reservations.length,
-      reservation_value: reservations.filter((r) => r.status !== 'cancelled').reduce((s, r) => s + Number(r.total || 0), 0),
-      collected: received.reduce((s, p) => s + Number(p.amount || 0), 0),
-      outstanding: reservations.filter((r) => r.status !== 'cancelled').reduce((s, r) => s + Number(r.balance || 0), 0),
+      closed_sales: activeReservations.filter((r) => r.status === 'completed').length,
+      reservation_value: reservationValue,
+      collected: collectedTotal,
+      outstanding: outstandingTotal,
+      collection_rate: collectionRate,
+      commission_earned: commissionEarned,
+      net_revenue: netRevenue,
+      avg_deal_value: avgDealValue,
+      expected_monthly_instalments: expectedMonthlyInstalments,
     },
     listings_by_type: byType,
     listings_by_status: byStatus,

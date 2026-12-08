@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { Listing, ListingType } from '../../lib/types';
 import { useSite } from '../../contexts/SiteContext';
@@ -8,28 +8,28 @@ import { PageHero, Section, SectionHeading, ListingCard, EmptyListings, ComingSo
 import { Input, Select } from '../../components/ui';
 import { typeLabel } from '../../lib/constants';
 
-const OTHER_MODULES: { type: ListingType; to: string; label: string; image: string }[] = [
-  { type: 'land', to: '/land', label: 'Land for sale', image: '/images/oltepesi.jpg' },
-  { type: 'house', to: '/houses', label: 'Houses', image: '/images/house-sample.jpg' },
-  { type: 'stay', to: '/short-stays', label: 'Short stays', image: '/images/stay-sample.jpg' },
-  { type: 'car', to: '/car-hire', label: 'Car hire', image: '/images/car-sample.jpg' },
+const SIBLING_CATEGORIES: { type: ListingType; to: string; label: string }[] = [
+  { type: 'land', to: '/land', label: 'Land for sale' },
+  { type: 'house', to: '/houses', label: 'Houses' },
+  { type: 'stay', to: '/short-stays', label: 'Short stays' },
+  { type: 'car', to: '/car-hire', label: 'Car hire' },
 ];
 
-const COPY: Record<Exclude<ListingType, 'land'>, { title: string; description: string; tag: string }> = {
+const COPY: Record<Exclude<ListingType, 'land'>, { title: string; description: string; spec: string }> = {
   house: {
     title: 'Houses for sale and rent',
-    description: 'Family homes and apartments across Nairobi and Kajiado, with bedrooms, bathrooms and furnishing listed up front.',
-    tag: 'Sale & rental',
+    description: 'Family residences and apartments across Nairobi and Kajiado, with bedrooms, bathrooms and furnishing stated clearly.',
+    spec: 'Residential sales & lettings · Accompanied viewings',
   },
   stay: {
     title: 'Furnished short stays',
-    description: 'Fully furnished apartments with clear nightly rates, minimum nights and instant booking requests.',
-    tag: 'Nightly rates',
+    description: 'Turnkey furnished suites with transparent nightly rates, minimum stays and direct reservation requests.',
+    spec: 'Daily & extended stays · Instant availability check',
   },
   car: {
     title: 'Car hire with a driver',
-    description: 'Clean, insured SUVs and crossovers with clear daily rates. Insurance and driver details stay private until booking.',
-    tag: 'Daily rates',
+    description: 'Well-maintained, insured SUVs and crossovers with published daily rates. Driver details are shared upon confirmation.',
+    spec: 'Insured 4×4 fleet · Airport & upcountry transfers',
   },
 };
 
@@ -62,7 +62,7 @@ export default function ModulePage({ type }: { type: ListingType }) {
       <ComingSoon
         type={type}
         title={copy.title}
-        description={`${typeLabel(type)} is part of Rence Homes, but it is not open for public booking yet. Leave us a message and we will let you know as soon as real inventory is available.`}
+        description={`${typeLabel(type)} is part of Rence Homes, currently preparing verified inventory for public release. Leave us a note and we will notify you first.`}
       />
     );
   }
@@ -77,11 +77,11 @@ export default function ModulePage({ type }: { type: ListingType }) {
   return (
     <>
       <PageHero eyebrow={typeLabel(type)} title={copy.title} description={copy.description} image={fallbackImage(type)}>
-        <span className="rounded-full bg-white/15 px-3 py-1.5 text-sm text-white/90 backdrop-blur">{copy.tag}</span>
+        <p className="text-sm font-medium text-white/80">{copy.spec}</p>
       </PageHero>
       <Section className="py-10 sm:py-12">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <SectionHeading title={`${filtered.length} listing${filtered.length === 1 ? '' : 's'}`} />
+          <SectionHeading title={`${filtered.length} listing${filtered.length === 1 ? '' : 's'} available`} />
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -97,12 +97,12 @@ export default function ModulePage({ type }: { type: ListingType }) {
           </div>
         </div>
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {loading && [0, 1, 2].map((i) => <div key={i} className="skeleton h-[360px]" />)}
+          {loading && [0, 1, 2].map((i) => <div key={i} className="skeleton h-[350px]" />)}
           {!loading && filtered.map((listing) => <ListingCard key={listing.id} listing={listing} />)}
         </div>
         {!loading && !error && !filtered.length && <div className="mt-6">{listings?.length ? <p className="text-sm text-ink-muted">No listings match your filters.</p> : <EmptyListings type={type} />}</div>}
         {error && (
-          <div className="mt-6 rounded-xl bg-white p-6 text-sm text-danger ring-1 ring-danger/20">
+          <div className="mt-6 rounded-xl border border-danger/20 bg-white p-6 text-sm text-danger">
             {error}{' '}
             <button type="button" onClick={reload} className="font-semibold underline">
               Try again
@@ -110,23 +110,12 @@ export default function ModulePage({ type }: { type: ListingType }) {
           </div>
         )}
 
-        <div className="mt-14 border-t border-line pt-10">
-          <SectionHeading eyebrow="Also at Rence Homes" title="Browse other categories" />
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {OTHER_MODULES.map((m) => (
-              <Link
-                key={m.to}
-                to={m.to}
-                className={`group relative flex aspect-[16/9] items-end overflow-hidden rounded-xl text-white shadow-card ring-1 transition hover:-translate-y-0.5 hover:shadow-float ${
-                  m.type === type ? 'ring-2 ring-brand-green' : 'ring-line'
-                }`}
-              >
-                <img src={m.image} alt={m.label} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
-                <div className="absolute inset-0 bg-gradient-to-t from-navy/90 via-navy/40 to-transparent" />
-                <div className="relative flex w-full items-center justify-between p-3.5">
-                  <span className="text-sm font-bold">{m.label}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </div>
+        <div className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-8">
+          <p className="text-xs font-semibold text-ink-muted">Also across Rence Homes</p>
+          <div className="flex flex-wrap gap-5 text-sm font-semibold">
+            {SIBLING_CATEGORIES.filter((m) => m.type !== type).map((m) => (
+              <Link key={m.to} to={m.to} className="text-navy hover:text-brand-green">
+                {m.label} →
               </Link>
             ))}
           </div>

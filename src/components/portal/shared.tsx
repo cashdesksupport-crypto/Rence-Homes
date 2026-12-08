@@ -18,9 +18,10 @@ export function useStaffOptions() {
   return data || [];
 }
 
-export function useReferenceData() {
-  const clients = useFetch<Client[]>('/clients');
-  const listings = useFetch<Listing[]>('/listings');
+export function useReferenceData(enabled = true) {
+  const { role } = useAuth();
+  const clients = useFetch<Client[]>(enabled && can(role, 'viewClients') ? '/clients' : null);
+  const listings = useFetch<Listing[]>(enabled && can(role, 'viewListings') ? '/listings' : null);
   return { clients, listings };
 }
 
@@ -215,7 +216,7 @@ export function ClientForm({ open, onClose, onSaved, initial }: { open: boolean;
 
 export function ViewingForm({ open, onClose, onSaved, initial, defaultClientId, defaultListingId }: { open: boolean; onClose: () => void; onSaved: (v: Viewing) => void; initial?: Viewing | null; defaultClientId?: number; defaultListingId?: number }) {
   const { toast } = useToast();
-  const { clients, listings } = useReferenceData();
+  const { clients, listings } = useReferenceData(open);
   const [form, setForm] = useState({ client_id: '', listing_id: '', date: todayISO(), time: '10:00', status: 'scheduled', notes: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -296,8 +297,23 @@ export function ViewingForm({ open, onClose, onSaved, initial, defaultClientId, 
 
 export function ReservationForm({ open, onClose, onSaved, initial, defaultClientId, defaultListingId }: { open: boolean; onClose: () => void; onSaved: (r: Reservation) => void; initial?: Reservation | null; defaultClientId?: number; defaultListingId?: number }) {
   const { toast } = useToast();
-  const { clients, listings } = useReferenceData();
-  const [form, setForm] = useState({ client_id: '', listing_id: '', status: 'reserved', start_date: '', end_date: '', total: '', payment_plan: '', notes: '' });
+  const { clients, listings } = useReferenceData(open);
+  const [form, setForm] = useState({
+    client_id: '',
+    listing_id: '',
+    status: 'reserved',
+    start_date: '',
+    end_date: '',
+    discount: '0',
+    total: '',
+    instalment_months: '0',
+    commission_rate: '',
+    deposit_amount: '',
+    deposit_method: 'M-Pesa',
+    deposit_reference: '',
+    payment_plan: '',
+    notes: '',
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -310,7 +326,13 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
       status: initial?.status ?? 'reserved',
       start_date: initial?.start_date ?? '',
       end_date: initial?.end_date ?? '',
+      discount: initial?.discount != null ? String(initial.discount) : '0',
       total: initial ? String(initial.total ?? '') : '',
+      instalment_months: initial?.instalment_months ? String(initial.instalment_months) : '0',
+      commission_rate: initial?.commission_rate != null ? String(initial.commission_rate) : '',
+      deposit_amount: '',
+      deposit_method: 'M-Pesa',
+      deposit_reference: '',
       payment_plan: initial?.payment_plan ?? '',
       notes: initial?.notes ?? '',
     });
@@ -319,7 +341,21 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
   const listing = useMemo(() => (listings.data || []).find((l) => l.id === Number(form.listing_id)) ?? null, [listings.data, form.listing_id]);
   const dated = listing?.type === 'stay' || listing?.type === 'car';
   const nights = form.start_date && form.end_date && isValidDate(form.start_date) && isValidDate(form.end_date) ? nightsBetween(form.start_date, form.end_date) : 0;
-  const computed = listing && dated && nights > 0 ? listingRate(listing) * nights : listing ? listingRate(listing) : 0;
+  const effectiveUnits = dated && nights > 0 ? nights : 1;
+  const effectiveCommRate = form.commission_rate !== '' ? Number(form.commission_rate) : (listing?.type === 'land' || listing?.type === 'house' ? 5 : 0);
+  const existingPaid = Number(initial?.paid || 0);
+  const depositPreview = !initial ? Math.max(0, Number(form.deposit_amount || 0)) : 0;
+
+  const gross = listing ? listingRate(listing) * effectiveUnits : 0;
+  const discountVal = Math.max(0, Number(form.discount || 0));
+  const netSuggested = Math.max(0, gross - discountVal);
+  const agreedTotal = form.total !== '' ? Math.max(0, Number(form.total || 0)) : netSuggested;
+  const projectedPaid = Math.min(agreedTotal, existingPaid + depositPreview);
+  const projectedBalance = Math.max(0, agreedTotal - projectedPaid);
+  const monthsCount = Math.max(0, Math.round(Number(form.instalment_months || 0)));
+  const monthlyInstalment = monthsCount > 0 && projectedBalance > 0 ? Math.ceil(projectedBalance / monthsCount) : 0;
+  const projectedCommission = Math.round(agreedTotal * (Math.max(0, effectiveCommRate) / 100));
+  const earnedCommission = Math.round(projectedPaid * (Math.max(0, effectiveCommRate) / 100));
 
   const submit = async () => {
     const next: Record<string, string> = {};
@@ -330,23 +366,49 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
       if (!form.end_date) next.end_date = 'End date is required.';
       if (form.start_date && form.end_date && isValidDate(form.start_date) && isValidDate(form.end_date) && form.end_date <= form.start_date) next.end_date = 'End must be after start.';
     }
+    if (form.discount && Number(form.discount) < 0) next.discount = 'Discount cannot be negative.';
     if (form.total && Number(form.total) < 0) next.total = 'Enter a valid amount.';
+    if (!initial && form.deposit_amount) {
+      const dep = Number(form.deposit_amount);
+      if (!Number.isFinite(dep) || dep < 0) next.deposit_amount = 'Enter a valid deposit amount.';
+      else if (dep > agreedTotal + 0.5) next.deposit_amount = `Deposit cannot exceed the net total (${fmtKES(agreedTotal)}).`;
+    }
     setErrors(next);
     if (Object.keys(next).length) return;
     setBusy(true);
     try {
-      const body = {
+      const autoPlan =
+        form.payment_plan.trim() ||
+        (monthsCount > 0 && monthlyInstalment > 0
+          ? `${depositPreview > 0 ? `${fmtKES(depositPreview)} deposit + ` : ''}${monthsCount} monthly instalments (${fmtKES(monthlyInstalment)}/mo)`
+          : '');
+      const body: Record<string, unknown> = {
         client_id: Number(form.client_id),
         listing_id: Number(form.listing_id),
         status: form.status,
         start_date: form.start_date || null,
         end_date: form.end_date || null,
+        discount: discountVal,
         total: form.total === '' ? '' : Number(form.total),
-        payment_plan: form.payment_plan,
+        instalment_months: monthsCount,
+        commission_rate: form.commission_rate === '' ? undefined : Number(form.commission_rate),
+        payment_plan: autoPlan,
         notes: form.notes,
       };
+      if (!initial && depositPreview > 0) {
+        body.deposit_amount = depositPreview;
+        body.deposit_method = form.deposit_method;
+        body.deposit_reference = form.deposit_reference;
+        body.paid_date = todayISO();
+      }
       const saved = initial ? await put<Reservation>('/reservations', { ...body, id: initial.id }) : await post<Reservation>('/reservations', body);
-      toast(initial ? 'Reservation updated.' : 'Reservation created.');
+      toast(
+        !initial && depositPreview > 0
+          ? `${saved.ref} created and ${fmtKES(depositPreview)} deposit logged.`
+          : initial
+            ? 'Reservation updated.'
+            : `${saved.ref} created.`,
+      );
       onSaved(saved);
       onClose();
     } catch (err) {
@@ -358,10 +420,10 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
   };
 
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
-  const listingOptions = (listings.data || []).filter((l) => !['sold', 'archived', 'maintenance'].includes(l.status));
+  const listingOptions = (listings.data || []).filter((l) => !['sold', 'archived', 'maintenance'].includes(l.status) || l.id === initial?.listing_id);
 
   return (
-    <Modal open={open} onClose={onClose} title={initial ? `Edit ${initial.ref}` : 'New reservation'} description="Dates are checked against existing bookings, blocked dates and vehicle insurance before saving." size="lg" footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={submit} loading={busy}>{initial ? 'Save changes' : 'Create reservation'}</Button></>}>
+    <Modal open={open} onClose={onClose} title={initial ? `Edit ${initial.ref}` : 'Log sale / reservation'} description="Prices, discounts, deposits, monthly instalments and agent commissions calculate automatically." size="lg" footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={submit} loading={busy}>{initial ? 'Save changes' : 'Create reservation'}</Button></>}>
       <div className="grid gap-3.5 sm:grid-cols-2">
         <Field label="Client" required error={errors.client_id} htmlFor="rf-client">
           <Select id="rf-client" value={form.client_id} onChange={(e) => set('client_id', e.target.value)} invalid={!!errors.client_id}>
@@ -391,12 +453,69 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
             </Field>
           </>
         )}
-        <Field label="Agreed total (KES)" help={dated && nights > 0 ? `Calculated: ${fmtKES(computed)} (${nights} ${listing?.type === 'stay' ? 'nights' : 'days'} × ${fmtKES(listingRate(listing))}). Leave blank to use it.` : listing ? `Listing ${rateLabel(listing).toLowerCase()}: ${fmtKES(listingRate(listing))}` : undefined} error={errors.total} htmlFor="rf-total">
-          <Input id="rf-total" type="number" min={0} value={form.total} onChange={(e) => set('total', e.target.value)} invalid={!!errors.total} placeholder={dated && nights > 0 ? String(computed) : ''} />
+        <Field label="Discount (KES)" error={errors.discount} htmlFor="rf-discount">
+          <Input id="rf-discount" type="number" min={0} value={form.discount} onChange={(e) => set('discount', e.target.value)} invalid={!!errors.discount} />
         </Field>
-        <Field label="Payment plan" htmlFor="rf-plan">
-          <Input id="rf-plan" value={form.payment_plan} onChange={(e) => set('payment_plan', e.target.value)} placeholder="e.g. 65,000 deposit + 6 instalments" />
+        <Field label="Net agreed total (KES)" help={`Auto formula: ${fmtKES(gross)}${discountVal > 0 ? ` − ${fmtKES(discountVal)}` : ''} = ${fmtKES(netSuggested)}. Leave blank to use auto total.`} error={errors.total} htmlFor="rf-total">
+          <Input id="rf-total" type="number" min={0} value={form.total} onChange={(e) => set('total', e.target.value)} invalid={!!errors.total} placeholder={String(netSuggested)} />
         </Field>
+        <Field label="Instalment plan (months)" htmlFor="rf-months">
+          <Select id="rf-months" value={form.instalment_months} onChange={(e) => set('instalment_months', e.target.value)}>
+            <option value="0">One-off / Cash payment</option>
+            <option value="3">3 monthly instalments</option>
+            <option value="6">6 monthly instalments</option>
+            <option value="9">9 monthly instalments</option>
+            <option value="12">12 monthly instalments</option>
+            <option value="18">18 monthly instalments</option>
+            <option value="24">24 monthly instalments</option>
+          </Select>
+        </Field>
+        <Field label="Agent commission (%)" help={listing ? `Default: ${listing.type === 'land' || listing.type === 'house' ? '5%' : '0%'} for ${typeLabel(listing.type)}` : undefined} htmlFor="rf-comm">
+          <Input id="rf-comm" type="number" min={0} max={50} step={0.5} value={form.commission_rate} onChange={(e) => set('commission_rate', e.target.value)} placeholder={String(effectiveCommRate)} />
+        </Field>
+        {!initial && (
+          <>
+            <Field label="Initial deposit / payment (KES)" help="Optional — logging a deposit immediately records the payment and updates revenue." error={errors.deposit_amount} htmlFor="rf-deposit">
+              <div className="space-y-1.5">
+                <Input id="rf-deposit" type="number" min={0} value={form.deposit_amount} onChange={(e) => set('deposit_amount', e.target.value)} invalid={!!errors.deposit_amount} placeholder="0" />
+                {agreedTotal > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" onClick={() => set('deposit_amount', String(Math.round(agreedTotal * 0.3)))} className="rounded bg-mist px-2 py-0.5 text-[11px] font-semibold text-navy hover:bg-navy/10">30% ({fmtKES(Math.round(agreedTotal * 0.3))})</button>
+                    <button type="button" onClick={() => set('deposit_amount', String(Math.round(agreedTotal * 0.5)))} className="rounded bg-mist px-2 py-0.5 text-[11px] font-semibold text-navy hover:bg-navy/10">50%</button>
+                    <button type="button" onClick={() => set('deposit_amount', String(agreedTotal))} className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100">100% Full</button>
+                  </div>
+                )}
+              </div>
+            </Field>
+            <Field label="Deposit method & reference" htmlFor="rf-depmethod">
+              <div className="grid grid-cols-2 gap-2">
+                <Select id="rf-depmethod" value={form.deposit_method} onChange={(e) => set('deposit_method', e.target.value)}>
+                  {['M-Pesa', 'Bank transfer', 'Cash', 'Cheque', 'Card', 'Other'].map((m) => <option key={m} value={m}>{m}</option>)}
+                </Select>
+                <Input value={form.deposit_reference} onChange={(e) => set('deposit_reference', e.target.value)} placeholder="M-Pesa / receipt ref" aria-label="Deposit reference" />
+              </div>
+            </Field>
+          </>
+        )}
+        <Field label="Payment plan summary" htmlFor="rf-plan" className="sm:col-span-2">
+          <Input id="rf-plan" value={form.payment_plan} onChange={(e) => set('payment_plan', e.target.value)} placeholder={monthsCount > 0 && monthlyInstalment > 0 ? `${monthsCount} monthly instalments (${fmtKES(monthlyInstalment)}/mo)` : 'e.g. 30% deposit + 6 instalments'} />
+        </Field>
+        {listing && (
+          <div className="rounded-xl border border-navy/15 bg-navy/5 p-3.5 text-xs sm:col-span-2">
+            <p className="font-semibold uppercase tracking-wide text-navy">Automatic calculation summary</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-4">
+              <div><span className="block text-ink-muted">Gross {dated ? `(${effectiveUnits} ${listing.type === 'car' ? 'days' : 'nights'})` : 'price'}</span><span className="tabular font-bold text-ink">{fmtKES(gross)}</span></div>
+              <div><span className="block text-ink-muted">Net agreed total</span><span className="tabular font-bold text-navy">{fmtKES(agreedTotal)}</span></div>
+              <div><span className="block text-ink-muted">{initial ? 'Paid' : 'Deposit now'} / Balance</span><span className="tabular font-bold text-brand-green">{fmtKES(projectedPaid)}</span> <span className="text-ink-muted">/</span> <span className="tabular font-bold text-ink">{fmtKES(projectedBalance)}</span></div>
+              <div><span className="block text-ink-muted">{monthsCount > 0 && monthlyInstalment > 0 ? `${monthsCount}× Monthly` : `Commission (${effectiveCommRate}%)`}</span><span className="tabular font-bold text-ink">{monthsCount > 0 && monthlyInstalment > 0 ? `${fmtKES(monthlyInstalment)}/mo` : fmtKES(projectedCommission)}</span></div>
+            </div>
+            {effectiveCommRate > 0 && (
+              <p className="mt-2 border-t border-navy/10 pt-2 text-[11px] text-ink-muted">
+                Agent commission ({effectiveCommRate}%): <strong className="tabular text-ink">{fmtKES(projectedCommission)}</strong> total · <strong className="tabular text-brand-green">{fmtKES(earnedCommission)}</strong> earned on payment · Net to Rence Homes: <strong className="tabular text-ink">{fmtKES(Math.max(0, projectedPaid - earnedCommission))}</strong>
+              </p>
+            )}
+          </div>
+        )}
         <Field label="Notes" htmlFor="rf-notes" className="sm:col-span-2">
           <Textarea id="rf-notes" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} />
         </Field>
@@ -416,11 +535,19 @@ export function PaymentForm({ open, onClose, onSaved, reservations, defaultReser
   useEffect(() => {
     if (!open) return;
     setErrors({});
-    setForm((f) => ({ ...f, reservation_id: String(defaultReservationId ?? ''), paid_date: todayISO() }));
+    setForm((f) => ({ ...f, reservation_id: String(defaultReservationId ?? ''), amount: '', paid_date: todayISO(), reference: '', notes: '' }));
   }, [open, defaultReservationId]);
 
   const reservation = reservations.find((r) => r.id === Number(form.reservation_id));
   const openReservations = reservations.filter((r) => r.status !== 'cancelled');
+  const enteredAmount = Math.max(0, Number(form.amount || 0));
+  const currentPaid = Number(reservation?.paid ?? 0);
+  const currentTotal = Number(reservation?.total ?? 0);
+  const currentBalance = Number(reservation?.balance ?? 0);
+  const previewPaid = form.status === 'received' ? Math.min(currentTotal, currentPaid + enteredAmount) : currentPaid;
+  const previewBalance = Math.max(0, currentTotal - previewPaid);
+  const previewPct = currentTotal > 0 ? Math.min(100, Math.round((previewPaid / currentTotal) * 100)) : 0;
+  const willComplete = Boolean(reservation && form.status === 'received' && enteredAmount > 0 && previewBalance <= 0.5);
 
   const submit = async () => {
     const next: Record<string, string> = {};
@@ -436,7 +563,7 @@ export function PaymentForm({ open, onClose, onSaved, reservations, defaultReser
     setBusy(true);
     try {
       const saved = await post<Payment>('/payments', { ...form, reservation_id: Number(form.reservation_id), amount });
-      toast('Payment recorded.');
+      toast(willComplete ? `Payment recorded — ${reservation?.ref} is now 100% paid and completed.` : 'Payment recorded and balances updated.');
       onSaved(saved);
       onClose();
     } catch (err) {
@@ -449,7 +576,7 @@ export function PaymentForm({ open, onClose, onSaved, reservations, defaultReser
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
-    <Modal open={open} onClose={onClose} title="Record a payment" description="Payments are recorded manually — M-Pesa, bank transfer, cash, cheque or card." footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={submit} loading={busy}>Record payment</Button></>}>
+    <Modal open={open} onClose={onClose} title="Record a payment" description="Recording a payment automatically recalculates the reservation balance, progress, commission, and property status." footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={submit} loading={busy}>Record payment</Button></>}>
       <div className="grid gap-3.5 sm:grid-cols-2">
         <Field label="Reservation" required error={errors.reservation_id} htmlFor="pf-res" className="sm:col-span-2">
           <Select id="pf-res" value={form.reservation_id} onChange={(e) => set('reservation_id', e.target.value)} invalid={!!errors.reservation_id}>
@@ -459,8 +586,25 @@ export function PaymentForm({ open, onClose, onSaved, reservations, defaultReser
         </Field>
         {reservation && (
           <div className="rounded-lg bg-mist p-3 text-xs text-ink-muted sm:col-span-2">
-            Total <span className="tabular font-semibold text-ink">{fmtKES(reservation.total)}</span> · Paid <span className="tabular font-semibold text-brand-green">{fmtKES(reservation.paid ?? 0)}</span> · Balance <span className="tabular font-semibold text-navy">{fmtKES(reservation.balance ?? 0)}</span>
-            {reservation.start_date && <> · {fmtDate(reservation.start_date)} → {fmtDate(reservation.end_date)}</>}
+            <div>
+              Total <span className="tabular font-semibold text-ink">{fmtKES(reservation.total)}</span> · Paid <span className="tabular font-semibold text-brand-green">{fmtKES(reservation.paid ?? 0)}</span> · Balance <span className="tabular font-semibold text-navy">{fmtKES(reservation.balance ?? 0)}</span>
+              {reservation.start_date && <> · {fmtDate(reservation.start_date)} → {fmtDate(reservation.end_date)}</>}
+            </div>
+            {currentBalance > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {reservation.monthly_instalment && reservation.monthly_instalment > 0 && reservation.monthly_instalment <= currentBalance && (
+                  <button type="button" onClick={() => { set('amount', String(reservation.monthly_instalment)); set('purpose', 'balance'); }} className="rounded bg-white px-2 py-0.5 text-[11px] font-semibold text-navy ring-1 ring-line hover:ring-navy">
+                    1 instalment ({fmtKES(reservation.monthly_instalment)})
+                  </button>
+                )}
+                <button type="button" onClick={() => { set('amount', String(Math.min(currentBalance, Math.round(currentBalance * 0.5)))); set('purpose', 'deposit'); }} className="rounded bg-white px-2 py-0.5 text-[11px] font-semibold text-navy ring-1 ring-line hover:ring-navy">
+                  50% balance
+                </button>
+                <button type="button" onClick={() => { set('amount', String(currentBalance)); set('purpose', currentPaid === 0 ? 'full payment' : 'balance'); }} className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100">
+                  Full balance ({fmtKES(currentBalance)})
+                </button>
+              </div>
+            )}
           </div>
         )}
         <Field label="Amount (KES)" required error={errors.amount} htmlFor="pf-amount">
@@ -488,6 +632,22 @@ export function PaymentForm({ open, onClose, onSaved, reservations, defaultReser
         <Field label="Reference (M-Pesa code, cheque no.)" htmlFor="pf-ref">
           <Input id="pf-ref" value={form.reference} onChange={(e) => set('reference', e.target.value)} />
         </Field>
+        {reservation && enteredAmount > 0 && (
+          <div className="rounded-lg border border-brand-green/20 bg-brand-green/5 p-3 text-xs sm:col-span-2">
+            <div className="flex items-center justify-between font-semibold text-ink">
+              <span>After this payment ({previewPct}% paid)</span>
+              <span className="tabular text-navy">New balance: {fmtKES(previewBalance)}</span>
+            </div>
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white">
+              <div className="h-2 rounded-full bg-brand-green transition-all" style={{ width: `${previewPct}%` }} />
+            </div>
+            {willComplete && (
+              <p className="mt-1.5 font-semibold text-brand-green">
+                Completes 100% of {reservation.ref} — reservation will automatically mark Completed{reservation.listing_type === 'land' || reservation.listing_type === 'house' ? ' & listing Sold' : ''}.
+              </p>
+            )}
+          </div>
+        )}
         <Field label="Notes" htmlFor="pf-notes" className="sm:col-span-2">
           <Input id="pf-notes" value={form.notes} onChange={(e) => set('notes', e.target.value)} />
         </Field>

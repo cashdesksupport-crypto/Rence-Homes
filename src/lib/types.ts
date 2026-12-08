@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'manager' | 'agent' | 'accountant' | 'viewer';
+export type Role = 'dev' | 'admin' | 'manager' | 'agent' | 'accountant' | 'caretaker' | 'viewer';
 export type ListingType = 'land' | 'house' | 'stay' | 'car';
 export type ListingStatus = 'draft' | 'pending' | 'published' | 'reserved' | 'sold' | 'archived' | 'maintenance';
 export type EnquiryStatus = 'new' | 'contacted' | 'viewing scheduled' | 'negotiating' | 'won' | 'lost';
@@ -160,9 +160,19 @@ export interface Reservation {
   start_date: string | null;
   end_date: string | null;
   nights?: number | null;
+  subtotal?: number;
+  discount?: number;
   total: number;
   paid?: number;
+  pending_paid?: number;
   balance?: number;
+  collection_pct?: number;
+  instalment_months?: number | null;
+  monthly_instalment?: number;
+  commission_rate?: number;
+  commission_total?: number;
+  commission_earned?: number;
+  net_revenue?: number;
   payment_plan: string | null;
   status: ReservationStatus;
   notes: string | null;
@@ -244,14 +254,86 @@ export interface Overview {
     clients: number;
     upcoming_viewings: number;
     reserved_value: number;
+    agreed_total?: number;
     collected: number;
     outstanding: number;
+    collection_rate?: number;
+    commission_earned?: number;
+    net_revenue?: number;
+    expected_monthly_instalments?: number;
+    closed_sales?: number;
   };
   today: Reservation[];
   alerts: FleetAlert[];
   data_gaps: { id: number; title: string; missing: string[] }[];
   overdue: Reservation[];
   income: { month: string; type: ListingType; total: number }[];
-  agents: { id: number; name: string; listings: number; clients: number; reservations: number; collected: number }[];
+  agents: {
+    id: number;
+    name: string;
+    listings: number;
+    clients: number;
+    reservations: number;
+    reservation_value?: number;
+    collected: number;
+    commission_earned?: number;
+    collection_rate?: number;
+  }[];
   activity: AuditEntry[];
+}
+
+export interface SystemHealth {
+  checkedAt: string;
+  runtime: {
+    nodeVersion: string;
+    platform: string;
+    pid: number;
+    uptimeSeconds: number;
+    port: number;
+    environment: string;
+    rssMb: number;
+    heapUsedMb: number;
+    heapTotalMb: number;
+    responseMs: number;
+  };
+  database: {
+    storageMode: string;
+    dbFileBytes: number;
+    dbFileUpdatedAt: string | null;
+    dbWritable: boolean;
+    tableCounts: Record<string, number>;
+    activeSessions: number | null;
+    pendingCodes: number;
+    passwordCount: number | null;
+    hashedPasswordCount: number | null;
+  };
+  resend: {
+    provider: string;
+    configured: boolean;
+    from: string;
+  };
+  oauth: {
+    googleConfigured: boolean;
+  };
+  uploads: {
+    exists: boolean;
+    fileCount: number;
+    totalBytes: number;
+    writable: boolean;
+  };
+  roleBreakdown: {
+    role: Role;
+    label: string;
+    active: number;
+    disabled: number;
+    invited: number;
+  }[];
+  components: {
+    id: string;
+    name: string;
+    category: string;
+    status: 'healthy' | 'degraded' | 'unconfigured';
+    detail: string;
+  }[];
+  recentAudit: AuditEntry[];
 }

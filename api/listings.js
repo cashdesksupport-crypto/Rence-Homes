@@ -1,15 +1,18 @@
 import {
-  supabase, withHandler, authenticate, requireWrite, assertOwns, applyScope, listingFields, LISTING_TYPES,
+  supabase, withHandler, authenticate, requireRoles, requireWrite, assertOwns, applyScope, listingFields, LISTING_TYPES,
   LISTING_STATUSES, AGENT_STATUSES, logAudit, notifyAdmins, staffMap, withAgent, badRequest, notFound, forbidden, conflict,
-  fmtMoney,
+  fmtMoney, text, num, optionalDate,
 } from './helpers.js';
 
 const REF_PREFIX = { land: 'RH-LAND', house: 'RH-HSE', stay: 'RH-STAY', car: 'RH-CAR' };
 const safeLike = (value) => String(value).replace(/[%_,*()]/g, '').slice(0, 60);
+const LISTING_READ_ROLES = ['dev', 'admin', 'manager', 'agent', 'caretaker', 'viewer'];
+const CARETAKER_FIELDS = new Set(['id', 'status', 'current_mileage', 'next_service_mileage', 'next_service_date', 'access_note']);
 
 export default withHandler(async (req, res) => {
   if (req.method === 'GET') {
     const ctx = await authenticate(req);
+    requireRoles(ctx, LISTING_READ_ROLES, 'Your role does not have access to listings.');
     let query = applyScope(supabase.from('listings').select('*'), ctx);
     if (req.query.type && LISTING_TYPES.includes(String(req.query.type))) query = query.eq('type', req.query.type);
     if (req.query.status && LISTING_STATUSES.includes(String(req.query.status))) query = query.eq('status', req.query.status);
@@ -63,13 +66,40 @@ export default withHandler(async (req, res) => {
 
   if (req.method === 'PUT') {
     const ctx = await authenticate(req);
-    requireWrite(ctx);
+    if (ctx.role !== 'caretaker') requireWrite(ctx);
     const body = req.body || {};
     const id = Number(body.id);
     if (!Number.isInteger(id)) throw badRequest('Listing id is required.');
     const { data: existing, error } = await supabase.from('listings').select('*').eq('id', id).maybeSingle();
     if (error) throw error;
     if (!existing) throw notFound('That listing no longer exists.');
+
+    if (ctx.role === 'caretaker') {
+      for (const k of Object.keys(body)) {
+        if (!CARETAKER_FIELDS.has(k)) {
+          throw forbidden('Caretakers can only update maintenance status, mileage, service dates and access notes.');
+        }
+      }
+      const patch = { updated_at: new Date().toISOString() };
+      if ('status' in body && body.status !== existing.status) {
+        if (!['published', 'maintenance'].includes(existing.status) || !['published', 'maintenance'].includes(body.status)) {
+          throw forbidden('Caretakers can only switch active listings between Published and Maintenance.');
+        }
+        patch.status = body.status;
+      }
+      if ('access_note' in body) patch.access_note = text(body.access_note, 'Access note', { max: 300 });
+      if (existing.type === 'car') {
+        if ('current_mileage' in body) patch.current_mileage = num(body.current_mileage, 'Current mileage', { min: 0, integer: true });
+        if ('next_service_mileage' in body) patch.next_service_mileage = num(body.next_service_mileage, 'Next service mileage', { min: 0, integer: true });
+        if ('next_service_date' in body) patch.next_service_date = optionalDate(body.next_service_date, 'Next service date');
+      }
+      const { data: updated, error: updateError } = await supabase.from('listings').update(patch).eq('id', id).select('*').single();
+      if (updateError) throw updateError;
+      await logAudit(ctx, 'listing.updated', 'listings', id, { title: existing.title, status: updated.status, fields: Object.keys(patch) });
+      const staff = await staffMap();
+      return withAgent(updated, staff);
+    }
+
     assertOwns(ctx, existing, 'listing');
 
     const fields = listingFields(body, existing.type, { forPublish: false });
@@ -105,7 +135,7 @@ export default withHandler(async (req, res) => {
 
     if (Object.keys(changes).length) {
       await logAudit(ctx, 'listing.price_changed', 'listings', id, { title: existing.title, changes });
-      if (ctx.role !== 'admin') {
+      if (ctx.role !== 'admin' && ctx.role !== 'dev') {
         const parts = Object.entries(changes).map(([key, c]) => `${key === 'price' ? 'Price' : key === 'nightly_rate' ? 'Nightly rate' : 'Daily rate'}: ${fmtMoney(c.from)} → ${fmtMoney(c.to)}`);
         await notifyAdmins('price', `${ctx.profile.name} changed the price of "${existing.title}" (${parts.join(', ')}).`, `/portal/listings/${id}/edit`);
       }

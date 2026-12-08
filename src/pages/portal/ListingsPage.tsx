@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Pencil, Plus, Trash2, Upload, CheckCircle2, Undo2, CalendarRange, ImageOff, MapPinOff } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { Listing, ListingStatus, ListingType, Reservation } from '../../lib/types';
@@ -8,7 +8,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { can } from '../../lib/permissions';
 import { fmtKES, fmtDate } from '../../lib/format';
 import { typeLabel, LISTING_STATUSES, AGENT_STATUSES } from '../../lib/constants';
-import { del, put, get } from '../../lib/api';
+import { del, put } from '../../lib/api';
 import { Avatar, Button, EmptyState, ErrorState, PageHeader, Spinner, StatusPill, Th, Td, Input, Select, Modal, Textarea, Field } from '../../components/ui';
 import { ConfirmDialog, DataTable } from '../../components/portal/shared';
 import { buildIcs, downloadIcs, parseIcs } from '../../lib/ics';
@@ -23,9 +23,8 @@ function priceLine(l: Listing) {
 export default function ListingsPage() {
   const { role } = useAuth();
   const { toast } = useToast();
-  const navigate = useNavigate();
   const { data, loading, error, reload } = useFetch<Listing[]>('/listings');
-  const { data: reservations } = useFetch<Reservation[]>('/reservations');
+  const { data: reservations } = useFetch<Reservation[]>(can(role, 'viewReservations') ? '/reservations' : null);
   const [type, setType] = useState<'all' | ListingType>('all');
   const [status, setStatus] = useState<'all' | ListingStatus>('all');
   const [q, setQ] = useState('');
@@ -76,12 +75,22 @@ export default function ListingsPage() {
   };
 
   const writable = can(role, 'write');
+  const opsWritable = can(role, 'updateOperations');
+  const isCaretaker = role === 'caretaker';
 
   return (
     <>
       <PageHeader
         title="Listings"
-        description={role === 'agent' ? 'Your listings across land, houses, short stays and car hire. Submit for approval when ready — Admin publishes.' : 'All listings across the four business lines. Publish approved listings; returned listings go back to draft with a note.'}
+        description={
+          role === 'agent'
+            ? 'Your listings across land, houses, short stays and car hire. Submit for approval when ready — Admin publishes.'
+            : isCaretaker
+              ? 'Operational & fleet care view: update maintenance status, vehicle mileage, service dates and site access notes.'
+              : role === 'viewer'
+                ? 'Read-only directory of properties, stays and vehicles.'
+                : 'All listings across the four business lines. Publish approved listings; returned listings go back to draft with a note.'
+        }
         actions={
           writable ? (
             <Button to="/portal/listings/new" icon={<Plus className="h-4 w-4" />}>
@@ -92,10 +101,15 @@ export default function ListingsPage() {
       />
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-line bg-white p-1">
           {(['all', 'land', 'house', 'stay', 'car'] as const).map((t) => (
-            <button key={t} type="button" onClick={() => setType(t)} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${type === t ? 'bg-navy text-white' : 'bg-white text-ink-muted ring-1 ring-line hover:text-ink'}`}>
-              {t === 'all' ? 'All' : typeLabel(t)} <span className="tabular opacity-70">{counts[t] ?? 0}</span>
+            <button
+              key={t}
+              type="button"
+              onClick={() => setType(t)}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${type === t ? 'bg-navy text-white' : 'text-ink-muted hover:text-ink'}`}
+            >
+              {t === 'all' ? 'All' : typeLabel(t)} <span className="tabular opacity-75">{counts[t] ?? 0}</span>
             </button>
           ))}
         </div>
@@ -125,7 +139,7 @@ export default function ListingsPage() {
               <Th>Listing</Th>
               <Th>Type</Th>
               <Th className="hidden md:table-cell">Location</Th>
-              <Th>Price / rate</Th>
+              {!isCaretaker && <Th>Price / rate</Th>}
               <Th>Status</Th>
               <Th className="hidden lg:table-cell">Agent</Th>
               <Th className="hidden md:table-cell">Updated</Th>
@@ -135,37 +149,51 @@ export default function ListingsPage() {
           <tbody>
             {rows.map((l) => {
               const gaps = [!(l.photos || []).length ? 'photo' : null, l.lat == null ? 'pin' : null].filter(Boolean);
+              const editableRow = writable || opsWritable;
               return (
                 <tr key={l.id} className="border-t border-line hover:bg-mist/40">
                   <Td>
-                    <Link to={`/portal/listings/${l.id}/edit`} className="flex items-center gap-3">
-                      <img src={coverImage(l)} alt="" className="h-11 w-14 shrink-0 rounded-md object-cover" />
-                      <span className="min-w-0">
-                        <span className="block max-w-[260px] truncate font-semibold text-ink">{l.title}</span>
-                        <span className="flex items-center gap-2 text-xs text-ink-muted">
-                          <span className="tabular">{l.ref}</span>
-                          {l.is_sample && <span className="rounded bg-brand-amber/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">Sample</span>}
-                          {gaps.length > 0 && (
-                            <span className="flex items-center gap-0.5 text-brand-amber" title={`Missing: ${gaps.join(', ')}`}>
-                              {gaps.includes('photo') && <ImageOff className="h-3.5 w-3.5" />}
-                              {gaps.includes('pin') && <MapPinOff className="h-3.5 w-3.5" />}
-                            </span>
-                          )}
+                    {editableRow ? (
+                      <Link to={`/portal/listings/${l.id}/edit`} className="flex items-center gap-3">
+                        <img src={coverImage(l)} alt="" className="h-11 w-14 shrink-0 rounded-md object-cover" />
+                        <span className="min-w-0">
+                          <span className="block max-w-[260px] truncate font-semibold text-ink">{l.title}</span>
+                          <span className="flex items-center gap-2 text-xs text-ink-muted">
+                            <span className="tabular font-mono">{l.ref}</span>
+                            {l.is_sample && <span className="font-semibold text-amber-700">· Sample</span>}
+                            {gaps.length > 0 && (
+                              <span className="flex items-center gap-0.5 text-brand-amber" title={`Missing: ${gaps.join(', ')}`}>
+                                {gaps.includes('photo') && <ImageOff className="h-3.5 w-3.5" />}
+                                {gaps.includes('pin') && <MapPinOff className="h-3.5 w-3.5" />}
+                              </span>
+                            )}
+                          </span>
                         </span>
-                      </span>
-                    </Link>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <img src={coverImage(l)} alt="" className="h-11 w-14 shrink-0 rounded-md object-cover" />
+                        <span className="min-w-0">
+                          <span className="block max-w-[260px] truncate font-semibold text-ink">{l.title}</span>
+                          <span className="flex items-center gap-2 text-xs text-ink-muted">
+                            <span className="tabular font-mono">{l.ref}</span>
+                            {l.is_sample && <span className="font-semibold text-amber-700">· Sample</span>}
+                          </span>
+                        </span>
+                      </div>
+                    )}
                   </Td>
-                  <Td><span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{typeLabel(l.type)}</span></Td>
+                  <Td><span className="text-xs font-semibold text-ink-muted">{typeLabel(l.type)}</span></Td>
                   <Td className="hidden max-w-[180px] truncate text-ink-muted md:table-cell">{l.location}</Td>
-                  <Td className="tabular font-semibold text-navy">{priceLine(l)}</Td>
+                  {!isCaretaker && <Td className="tabular font-semibold text-navy">{priceLine(l)}</Td>}
                   <Td><StatusPill status={l.status} /></Td>
                   <Td className="hidden lg:table-cell">{l.agent_name ? <span className="flex items-center gap-2 text-sm"><Avatar name={l.agent_name} size={24} /> {l.agent_name}</span> : '—'}</Td>
                   <Td className="hidden text-xs text-ink-muted md:table-cell">{fmtDate(l.updated_at?.slice(0, 10))}</Td>
                   <Td>
                     <div className="flex flex-wrap justify-end gap-1.5">
-                      {writable && (
+                      {editableRow && (
                         <Button size="sm" variant="secondary" to={`/portal/listings/${l.id}/edit`} icon={<Pencil className="h-3.5 w-3.5" />}>
-                          Edit
+                          {isCaretaker ? 'Maintenance' : 'Edit'}
                         </Button>
                       )}
                       {can(role, 'publish') && l.status === 'pending' && (
@@ -183,7 +211,7 @@ export default function ListingsPage() {
                           Unpublish
                         </Button>
                       )}
-                      {l.type === 'stay' && (
+                      {writable && l.type === 'stay' && (
                         <Button size="sm" variant="ghost" onClick={() => setIcsFor(l)} icon={<CalendarRange className="h-3.5 w-3.5" />}>
                           .ics
                         </Button>
