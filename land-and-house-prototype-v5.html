@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rence Homes: Land and houses for sale (v5 prototype)</title>
+<link rel="stylesheet" href="brand/rence-brand.css">
+<style>
+  body { margin:0; font-family: var(--rh-font); color: var(--rh-ink); background:#fff; line-height:1.5; }
+  a { color: var(--rh-navy); }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 20px; }
+  .proto-banner { background:#FBF1DC; color:#6B4C0C; font-size:13px; padding:8px 14px; text-align:center; }
+  header.site { border-bottom:1px solid var(--rh-line); position:sticky; top:0; background:#fff; z-index:10; }
+  header.site .wrap { display:flex; align-items:center; justify-content:space-between; height:68px; }
+  nav.site a { margin-left:16px; text-decoration:none; color: var(--rh-muted); font-size:14px; }
+  .tabs { display:flex; gap:8px; padding:16px 0 4px; flex-wrap:wrap; }
+  .tabs button { border:1.5px solid var(--rh-navy); background:#fff; color:var(--rh-navy); padding:8px 14px; border-radius:999px; font-weight:700; cursor:pointer; font-size:14px; }
+  .tabs button[aria-pressed="true"] { background:var(--rh-navy); color:#fff; }
+  .crumbs { font-size:13px; color: var(--rh-muted); padding:10px 0 6px; }
+  h1 { font-family: var(--rh-heading-font); font-size:28px; line-height:1.2; margin:4px 0 6px; color: var(--rh-ink); }
+  .sub { color: var(--rh-muted); font-size:15px; margin-bottom:14px; }
+  .gallery { display:grid; grid-template-columns:2fr 1fr 1fr; grid-template-rows:180px 180px; gap:8px; border-radius: var(--rh-radius); overflow:hidden; margin-bottom:22px; }
+  .photo { background:linear-gradient(135deg,#D9DEE5,#BFC8D3); display:flex; align-items:flex-end; padding:10px; font-size:12px; }
+  .photo.cover { grid-row:span 2; }
+  .photo span { background:rgba(255,255,255,.9); padding:3px 8px; border-radius:6px; color:#39424E; }
+  .layout { display:grid; grid-template-columns:1fr 360px; gap:40px; align-items:start; }
+  section.block { padding:24px 0; border-bottom:1px solid var(--rh-line); }
+  section.block:last-child { border-bottom:0; }
+  section.block h2 { font-family: var(--rh-heading-font); font-size:20px; margin:0 0 14px; color: var(--rh-navy); }
+  .map-card { border-radius: var(--rh-radius); overflow:hidden; border:1px solid var(--rh-line); }
+  .map-card iframe { width:100%; height:320px; border:0; display:block; }
+  .map-actions { display:flex; gap:10px; padding:12px; flex-wrap:wrap; background: var(--rh-surface); }
+  .map-actions a { flex:1; min-width:160px; text-align:center; text-decoration:none; padding:11px 12px; border-radius:10px; font-weight:700; font-size:14px; }
+  .map-actions a.dir { background: var(--rh-green); color:#fff; }
+  .map-actions a.share { background:#fff; color: var(--rh-navy); border:1.5px solid var(--rh-navy); }
+  .map-note { font-size:12px; color: var(--rh-muted); padding:8px 12px 12px; background: var(--rh-surface); }
+  .facts { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .fact { background: var(--rh-surface); border-radius:12px; padding:12px 14px; }
+  .fact small { color: var(--rh-muted); display:block; font-size:12px; }
+  .fact b { font-size:15px; }
+  .desc p { margin:0 0 12px; color:#2A3240; }
+  .access dl { display:grid; grid-template-columns:180px 1fr; gap:8px 16px; margin:0; font-size:14px; }
+  .access dt { color: var(--rh-muted); }
+  .access dd { margin:0; }
+  .docs ul { list-style:none; padding:0; margin:0; }
+  .docs li { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--rh-line); font-size:14px; }
+  .docs li:last-child { border-bottom:0; }
+  .pill { font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap; }
+  .pill.ok { background:#E3F1E7; color: var(--rh-green-deep); }
+  .pill.req { background:#FBF1DC; color:#6B4C0C; }
+  .pill.na { background: var(--rh-surface); color: var(--rh-muted); }
+  .docs p { font-size:12px; color: var(--rh-muted); margin:10px 0 0; }
+  table.plan { width:100%; border-collapse:collapse; font-size:14px; }
+  table.plan th, table.plan td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--rh-line); }
+  table.plan th { color: var(--rh-muted); font-weight:600; font-size:12px; }
+  .amenities { display:grid; grid-template-columns:1fr 1fr; gap:8px 24px; }
+  .amenities ul { padding:0; margin:0; }
+  .amenities li { list-style:none; font-size:14px; padding:3px 0; }
+  .amenities li::before { content:"\2713"; color: var(--rh-green); font-weight:700; margin-right:8px; }
+  .card { border:1px solid var(--rh-line); border-radius: var(--rh-radius); padding:20px; position:sticky; top:84px; box-shadow:0 6px 24px rgba(5,74,126,.08); }
+  .price { font-size:26px; font-weight:800; color: var(--rh-navy); }
+  .price small { font-size:14px; color: var(--rh-muted); font-weight:500; }
+  .sub-price { font-size:13px; color: var(--rh-muted); margin:4px 0 16px; }
+  .note { font-size:12px; color: var(--rh-muted); margin-top:8px; }
+  form.enquiry { display:grid; gap:8px; margin-top:12px; border-top:1px solid var(--rh-line); padding-top:14px; }
+  form.enquiry label { font-size:12px; color: var(--rh-muted); }
+  form.enquiry input, form.enquiry textarea { width:100%; padding:10px 12px; border:1px solid #CDD3DA; border-radius:8px; font:inherit; font-size:14px; }
+  form.enquiry button { padding:11px; border:0; border-radius:10px; background: var(--rh-navy); color:#fff; font-weight:700; cursor:pointer; }
+  .company { display:flex; gap:12px; align-items:center; background: var(--rh-surface); border-radius:12px; padding:14px; margin-top:18px; }
+  .company b { display:block; }
+  .company small { color: var(--rh-muted); }
+  footer.site { border-top:1px solid var(--rh-line); margin-top:40px; padding:22px 0; }
+  [hidden] { display:none !important; }
+  @media (max-width:860px) {
+    .layout { grid-template-columns:1fr; }
+    .card { position:static; }
+    .gallery { grid-template-columns:1fr 1fr; grid-template-rows:160px 160px 120px; }
+    .photo.cover { grid-row:span 1; grid-column:span 2; }
+    .facts { grid-template-columns:1fr 1fr; }
+    .amenities { grid-template-columns:1fr; }
+    .access dl { grid-template-columns:1fr; }
+    nav.site { display:none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="proto-banner">Prototype with sample content. Coordinates, prices, documents and photos are examples. Logo and colours are from the company logo (sampled).</div>
+
+<header class="site">
+  <div class="wrap">
+    <a class="rh-lockup" href="#">
+      <img src="brand/rence-logo-badge.png" alt="Rence Homes Limited logo">
+      <span class="rh-word">RENCE HOMES<small>REAL ESTATE REDEFINED</small></span>
+    </a>
+    <nav class="site"><a href="#">For sale</a><a href="#">Stays</a><a href="#">Cars</a><a href="#">Map</a><a href="#">Contact</a></nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="tabs" role="group" aria-label="Choose listing type">
+    <button type="button" aria-pressed="true" data-show="land">Land plot</button>
+    <button type="button" aria-pressed="false" data-show="house">House for sale</button>
+  </div>
+</div>
+
+<!-- ========== LAND PLOT ========== -->
+<main class="wrap" id="land">
+  <div class="crumbs"><a href="#">For sale</a> / Land / Kiserian Ridge / RHP-0014</div>
+  <h1>Plot 14, Kiserian Ridge: 1/8 acre, title ready for transfer</h1>
+  <div class="sub">Kiserian, Kajiado · Reference RHP-0014 · <span class="rh-status">Available</span></div>
+
+  <div class="gallery" aria-label="Photo tour">
+    <div class="photo cover"><span>1 · Aerial view (cover)</span></div>
+    <div class="photo"><span>2 · Entrance and access road</span></div>
+    <div class="photo"><span>3 · Beacon pegged</span></div>
+    <div class="photo"><span>4 · Surroundings</span></div>
+    <div class="photo"><span>5 · Nearby landmark</span></div>
+  </div>
+
+  <div class="layout">
+    <div>
+      <section class="block">
+        <div class="map-card">
+          <!-- Production: Google Maps Embed API with the stored pin. Sample coordinates only. -->
+          <iframe title="Plot location map" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+            src="https://maps.google.com/maps?q=-1.4000,36.6600&amp;z=16&amp;output=embed"></iframe>
+          <div class="map-actions">
+            <a class="dir" href="https://www.google.com/maps/dir/?api=1&amp;destination=-1.4000,36.6600" target="_blank" rel="noopener">Get directions</a>
+            <a class="share" href="https://www.google.com/maps/search/?api=1&amp;query=-1.4000,36.6600" target="_blank" rel="noopener">Share location</a>
+          </div>
+          <div class="map-note">Exact pin for the plot entrance. Site visit meeting point: the blue gate on the Kiserian Ridge access road (pin shared on enquiry).</div>
+        </div>
+      </section>
+
+      <section class="block">
+        <div class="facts">
+          <div class="fact"><small>Size</small><b>1/8 acre (506 m²)</b></div>
+          <div class="fact"><small>Land type</small><b>Urban</b></div>
+          <div class="fact"><small>Title type</small><b>Freehold</b></div>
+          <div class="fact"><small>Survey</small><b>Approved, beacons pegged</b></div>
+          <div class="fact"><small>Frontage × depth</small><b>15 m × 33.7 m</b></div>
+          <div class="fact"><small>Zoning</small><b>Residential, as per plan</b></div>
+        </div>
+      </section>
+
+      <section class="block desc">
+        <h2>About this plot</h2>
+        <p>A cleared, levelled residential plot on a quiet estate road, with beacons pegged and the survey plan approved. Ready for building or for holding as an investment.</p>
+        <p>The payment plan is set out below. Documents are listed with their status; copies are released to serious buyers after a site visit.</p>
+      </section>
+
+      <section class="block access">
+        <h2>Access and location</h2>
+        <dl>
+          <dt>Nearest town</dt><dd>Kiserian, about 2 km</dd>
+          <dt>Road access</dt><dd>All-weather murram from the tarmac road</dd>
+          <dt>Distance to main road</dt><dd>400 m</dd>
+          <dt>Water</dt><dd>Piped water connected to the estate line</dd>
+          <dt>Electricity</dt><dd>Connected to the estate line</dd>
+          <dt>Landmarks</dt><dd>Kiserian Primary (500 m), Kiserian market (2 km)</dd>
+          <dt>Meeting point</dt><dd>Blue gate on the Kiserian Ridge access road</dd>
+        </dl>
+      </section>
+
+      <section class="block docs">
+        <h2>Documents</h2>
+        <ul>
+          <li><span>Survey plan</span><span class="pill ok">Available on request</span></li>
+          <li><span>Title deed copy</span><span class="pill ok">Available on request</span></li>
+          <li><span>Deed plan</span><span class="pill req">In preparation</span></li>
+          <li><span>Land Control consent</span><span class="pill na">Not required (urban)</span></li>
+        </ul>
+        <p>Copies are released after a site visit, with your name and the date on each copy. Lawyer to confirm the release process before launch.</p>
+      </section>
+
+      <section class="block">
+        <h2>Payment plan</h2>
+        <table class="plan">
+          <thead><tr><th>Stage</th><th>Amount (KES)</th><th>When</th></tr></thead>
+          <tbody>
+            <tr><td>Deposit (20%)</td><td>500,000</td><td>On signing reservation</td></tr>
+            <tr><td>Instalment 1</td><td>250,000</td><td>Month 1</td></tr>
+            <tr><td>Instalment 2</td><td>250,000</td><td>Month 2</td></tr>
+            <tr><td>Instalments 3 to 6</td><td>250,000 each</td><td>Monthly</td></tr>
+            <tr><td><b>Total</b></td><td><b>2,500,000</b></td><td></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="block">
+        <h2>Plot features</h2>
+        <div class="amenities">
+          <ul><li>Near tarmac road</li><li>Electricity connected</li><li>Piped water</li><li>Gated estate</li></ul>
+          <ul><li>Cleared and levelled</li><li>Near school</li><li>Near market</li><li>Title ready for transfer</li></ul>
+        </div>
+      </section>
+    </div>
+
+    <aside class="card" aria-label="Price and enquiry">
+      <div class="price">KES 2,500,000 <small>total</small></div>
+      <div class="sub-price">About KES 19.8 million per acre · 20% deposit · 6-month plan</div>
+      <a class="rh-btn whatsapp" href="https://wa.me/254700000000?text=Hello%20Rence%20Homes%2C%20I%20am%20interested%20in%20plot%20RHP-0014%20Kiserian%20Ridge." target="_blank" rel="noopener">Enquire on WhatsApp</a>
+      <a class="rh-btn secondary" href="#enquiry">Request a site visit</a>
+      <div class="note">Site visits are arranged with the responsible agent. Price and availability are confirmed before any deposit.</div>
+      <form class="enquiry" id="enquiry" onsubmit="event.preventDefault(); this.querySelector('button').textContent='Sent (prototype only)';">
+        <label for="ln">Your name</label><input id="ln" required>
+        <label for="lp">Phone (+254)</label><input id="lp" inputmode="tel" required>
+        <label for="lv">Preferred visit date</label><input id="lv" placeholder="For example Saturday morning">
+        <label for="lm">Message</label><textarea id="lm" rows="3"></textarea>
+        <button type="submit">Send enquiry</button>
+      </form>
+      <div class="company"><img class="rh-badge" src="brand/rence-logo-badge.png" alt=""><div><b>Rence Homes Limited</b><small>Your responsible agent: Jane (sample)</small></div></div>
+    </aside>
+  </div>
+</main>
+
+<!-- ========== HOUSE FOR SALE ========== -->
+<main class="wrap" id="house" hidden>
+  <div class="crumbs"><a href="#">For sale</a> / Houses / Ngong Hills View / RHH-0003</div>
+  <h1>4-bedroom family home, Ngong Hills View, ready to move in</h1>
+  <div class="sub">Ngong, Kajiado · Reference RHH-0003 · <span class="rh-status reserved">Reserved</span></div>
+
+  <div class="gallery" aria-label="Photo tour">
+    <div class="photo cover"><span>1 · Exterior, front (cover)</span></div>
+    <div class="photo"><span>2 · Living room</span></div>
+    <div class="photo"><span>3 · Kitchen</span></div>
+    <div class="photo"><span>4 · Master bedroom</span></div>
+    <div class="photo"><span>5 · Floor plan</span></div>
+  </div>
+
+  <div class="layout">
+    <div>
+      <section class="block">
+        <div class="map-card">
+          <iframe title="House location map" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+            src="https://maps.google.com/maps?q=-1.3600,36.6500&amp;z=15&amp;output=embed"></iframe>
+          <div class="map-actions">
+            <a class="dir" href="https://www.google.com/maps/dir/?api=1&amp;destination=-1.3600,36.6500" target="_blank" rel="noopener">Get directions</a>
+            <a class="share" href="https://www.google.com/maps/search/?api=1&amp;query=-1.3600,36.6500" target="_blank" rel="noopener">Share location</a>
+          </div>
+          <div class="map-note">Exact house location. Shared with buyers after enquiry; shown here for the sample.</div>
+        </div>
+      </section>
+
+      <section class="block">
+        <div class="facts">
+          <div class="fact"><small>Bedrooms</small><b>4</b></div>
+          <div class="fact"><small>Bathrooms</small><b>3 (plus 1 guest toilet)</b></div>
+          <div class="fact"><small>Built-up area</small><b>240 m²</b></div>
+          <div class="fact"><small>Plot size</small><b>1/4 acre</b></div>
+          <div class="fact"><small>Parking</small><b>3 cars</b></div>
+          <div class="fact"><small>Furnishing</small><b>Semi-furnished</b></div>
+        </div>
+      </section>
+
+      <section class="block desc">
+        <h2>About this home</h2>
+        <p>A bright four-bedroom family home on a quiet road with views of the hills. Finished kitchen with fitted units, borehole water, backup generator and a secure compound.</p>
+        <p>Completed and ready to move in. Title and survey details are listed below.</p>
+      </section>
+
+      <section class="block access">
+        <h2>Title, survey and location</h2>
+        <dl>
+          <dt>Title type</dt><dd>Freehold</dd>
+          <dt>Survey</dt><dd>Approved, beacons pegged</dd>
+          <dt>Completion</dt><dd>Completed, ready to move in</dd>
+          <dt>Area</dt><dd>Ngong, near the main road, 15 minutes to the town centre (sample)</dd>
+          <dt>Service charge</dt><dd>Not applicable (standalone)</dd>
+        </dl>
+      </section>
+
+      <section class="block docs">
+        <h2>Documents</h2>
+        <ul>
+          <li><span>Survey plan</span><span class="pill ok">Available on request</span></li>
+          <li><span>Title deed copy</span><span class="pill ok">Available on request</span></li>
+          <li><span>Sectional plan</span><span class="pill na">Not applicable (standalone)</span></li>
+          <li><span>Charge disclosure</span><span class="pill na">No charge on title</span></li>
+        </ul>
+        <p>Copies are released after a site visit, with your name and the date on each copy.</p>
+      </section>
+
+      <section class="block">
+        <h2>Home features</h2>
+        <div class="amenities">
+          <ul><li>Borehole water</li><li>Backup generator</li><li>Secure compound</li><li>Fitted kitchen</li></ul>
+          <ul><li>Three parking spaces</li><li>Water tank</li><li>Fitted wardrobes</li><li>Solar water heating</li></ul>
+        </div>
+      </section>
+    </div>
+
+    <aside class="card" aria-label="Price and enquiry">
+      <div class="price">KES 18,500,000 <small>total</small></div>
+      <div class="sub-price">Payment plan available · Bank partner option (to confirm)</div>
+      <a class="rh-btn whatsapp" href="https://wa.me/254700000000?text=Hello%20Rence%20Homes%2C%20I%20am%20interested%20in%20RHH-0003%20Ngong%20Hills%20View." target="_blank" rel="noopener">Enquire on WhatsApp</a>
+      <a class="rh-btn secondary" href="#henquiry">Request a site visit</a>
+      <div class="note">This home is reserved. Enquire to join the waiting list or to view similar homes.</div>
+      <form class="enquiry" id="henquiry" onsubmit="event.preventDefault(); this.querySelector('button').textContent='Sent (prototype only)';">
+        <label for="hn">Your name</label><input id="hn" required>
+        <label for="hp">Phone (+254)</label><input id="hp" inputmode="tel" required>
+        <label for="hv">Preferred visit date</label><input id="hv" placeholder="For example Saturday afternoon">
+        <label for="hm">Message</label><textarea id="hm" rows="3"></textarea>
+        <button type="submit">Send enquiry</button>
+      </form>
+      <div class="company"><img class="rh-badge" src="brand/rence-logo-badge.png" alt=""><div><b>Rence Homes Limited</b><small>Your responsible agent: Peter (sample)</small></div></div>
+    </aside>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="wrap rh-footer-tag"><b>Rence Homes Limited</b> · Real Estate Redefined · Nairobi, Kenya</div>
+</footer>
+
+<script>
+  const buttons = document.querySelectorAll('.tabs button');
+  buttons.forEach(btn => btn.addEventListener('click', () => {
+    buttons.forEach(b => b.setAttribute('aria-pressed', 'false'));
+    btn.setAttribute('aria-pressed', 'true');
+    const show = btn.dataset.show;
+    document.getElementById('land').hidden = show !== 'land';
+    document.getElementById('house').hidden = show !== 'house';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }));
+</script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rence Homes: Car for hire (v5 prototype)</title>
+<link rel="stylesheet" href="brand/rence-brand.css">
+<style>
+  body { margin:0; font-family: var(--rh-font); color: var(--rh-ink); background:#fff; line-height:1.5; }
+  a { color: var(--rh-navy); }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 20px; }
+  .proto-banner { background:#FBF1DC; color:#6B4C0C; font-size:13px; padding:8px 14px; text-align:center; }
+  header.site { border-bottom:1px solid var(--rh-line); position:sticky; top:0; background:#fff; z-index:10; }
+  header.site .wrap { display:flex; align-items:center; justify-content:space-between; height:68px; }
+  nav.site a { margin-left:16px; text-decoration:none; color: var(--rh-muted); font-size:14px; }
+  nav.site a.active { color: var(--rh-navy); font-weight:700; }
+  .crumbs { font-size:13px; color: var(--rh-muted); padding:16px 0 6px; }
+  h1 { font-family: var(--rh-heading-font); font-size:28px; line-height:1.2; margin:4px 0 6px; }
+  .sub { color: var(--rh-muted); font-size:15px; margin-bottom:14px; }
+  .gallery { display:grid; grid-template-columns:2fr 1fr 1fr; grid-template-rows:180px 180px; gap:8px; border-radius: var(--rh-radius); overflow:hidden; margin-bottom:22px; }
+  .photo { background:linear-gradient(135deg,#D9DEE5,#BFC8D3); display:flex; align-items:flex-end; padding:10px; font-size:12px; }
+  .photo.cover { grid-row:span 2; }
+  .photo span { background:rgba(255,255,255,.9); padding:3px 8px; border-radius:6px; color:#39424E; }
+  .layout { display:grid; grid-template-columns:1fr 360px; gap:40px; align-items:start; }
+  section.block { padding:24px 0; border-bottom:1px solid var(--rh-line); }
+  section.block:last-child { border-bottom:0; }
+  section.block h2 { font-family: var(--rh-heading-font); font-size:20px; margin:0 0 14px; color: var(--rh-navy); }
+  .highlights { display:grid; gap:14px; }
+  .highlight { display:flex; gap:12px; }
+  .highlight .dot { width:36px; height:36px; border-radius:10px; background: var(--rh-surface); display:grid; place-items:center; color: var(--rh-navy); font-weight:800; flex:none; }
+  .highlight b { display:block; font-size:15px; }
+  .highlight small { color: var(--rh-muted); }
+  .facts { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .fact { background: var(--rh-surface); border-radius:12px; padding:12px 14px; }
+  .fact small { color: var(--rh-muted); display:block; font-size:12px; }
+  .fact b { font-size:15px; }
+  .desc p { margin:0 0 12px; color:#2A3240; }
+  .amenities { display:grid; grid-template-columns:1fr 1fr; gap:18px 24px; }
+  .amenities h3 { font-size:14px; margin:0 0 8px; color: var(--rh-navy); }
+  .amenities ul { list-style:none; padding:0; margin:0; }
+  .amenities li { padding:4px 0; font-size:14px; color:#2A3240; }
+  .amenities li::before { content:"\2713"; color: var(--rh-green); font-weight:700; margin-right:8px; }
+  .terms dl { display:grid; grid-template-columns:180px 1fr; gap:8px 16px; margin:0; font-size:14px; }
+  .terms dt { color: var(--rh-muted); }
+  .terms dd { margin:0; }
+  .card { border:1px solid var(--rh-line); border-radius: var(--rh-radius); padding:20px; position:sticky; top:84px; box-shadow:0 6px 24px rgba(5,74,126,.08); }
+  .price { font-size:26px; font-weight:800; color: var(--rh-navy); }
+  .price small { font-size:14px; color: var(--rh-muted); font-weight:500; }
+  .deposit { font-size:13px; color: var(--rh-muted); margin:4px 0 16px; }
+  .note { font-size:12px; color: var(--rh-muted); margin-top:8px; }
+  form.enquiry { display:grid; gap:8px; margin-top:12px; border-top:1px solid var(--rh-line); padding-top:14px; }
+  form.enquiry label { font-size:12px; color: var(--rh-muted); }
+  form.enquiry input, form.enquiry textarea { width:100%; padding:10px 12px; border:1px solid #CDD3DA; border-radius:8px; font:inherit; font-size:14px; }
+  form.enquiry button { padding:11px; border:0; border-radius:10px; background: var(--rh-navy); color:#fff; font-weight:700; cursor:pointer; }
+  .company { display:flex; gap:12px; align-items:center; background: var(--rh-surface); border-radius:12px; padding:14px; margin-top:18px; }
+  .company b { display:block; }
+  .company small { color: var(--rh-muted); }
+  footer.site { border-top:1px solid var(--rh-line); margin-top:40px; padding:22px 0; }
+  @media (max-width:860px) {
+    .layout { grid-template-columns:1fr; }
+    .card { position:static; }
+    .gallery { grid-template-columns:1fr 1fr; grid-template-rows:160px 160px 120px; }
+    .photo.cover { grid-row:span 1; grid-column:span 2; }
+    .facts { grid-template-columns:1fr 1fr; }
+    .amenities { grid-template-columns:1fr; }
+    .terms dl { grid-template-columns:1fr; }
+    nav.site { display:none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="proto-banner">Prototype with sample content. Vehicle, owner and prices are examples. Logo and colours are from the company logo (sampled).</div>
+
+<header class="site">
+  <div class="wrap">
+    <a class="rh-lockup" href="#">
+      <img src="brand/rence-logo-badge.png" alt="Rence Homes Limited logo">
+      <span class="rh-word">RENCE HOMES<small>REAL ESTATE REDEFINED</small></span>
+    </a>
+    <nav class="site"><a href="#">For sale</a><a href="#">Stays</a><a class="active" href="#">Cars</a><a href="#">Map</a><a href="#">Contact</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="crumbs"><a href="#">Cars</a> / SUV / RHC-0001</div>
+  <h1>Toyota Prado TX 2019, 7 seats, automatic</h1>
+  <div class="sub">Nairobi (Westlands base) · Reference RHC-0001 · <span class="rh-status">Available for hire</span></div>
+
+  <div class="gallery" aria-label="Photo tour">
+    <div class="photo cover"><span>1 · Front (cover)</span></div>
+    <div class="photo"><span>2 · Rear</span></div>
+    <div class="photo"><span>3 · Side</span></div>
+    <div class="photo"><span>4 · Interior</span></div>
+    <div class="photo"><span>5 · Dashboard</span></div>
+  </div>
+
+  <div class="layout">
+    <div>
+      <section class="block">
+        <div class="highlights">
+          <div class="highlight"><div class="dot">A</div><div><b>Automatic, 7 seats</b><small>Fits families and airport transfers</small></div></div>
+          <div class="highlight"><div class="dot">F</div><div><b>Full to full fuel policy</b><small>Return it as you collected it</small></div></div>
+          <div class="highlight"><div class="dot">S</div><div><b>Serviced and inspected</b><small>Inspection certificate available on request</small></div></div>
+        </div>
+      </section>
+
+      <section class="block">
+        <h2>Key facts</h2>
+        <div class="facts">
+          <div class="fact"><small>Body type</small><b>SUV</b></div>
+          <div class="fact"><small>Fuel</small><b>Diesel</b></div>
+          <div class="fact"><small>Transmission</small><b>Automatic</b></div>
+          <div class="fact"><small>Seats</small><b>7</b></div>
+          <div class="fact"><small>Doors</small><b>5</b></div>
+          <div class="fact"><small>Colour</small><b>Pearl white</b></div>
+        </div>
+      </section>
+
+      <section class="block desc">
+        <h2>About this car</h2>
+        <p>A comfortable seven-seater for family trips, airport transfers and longer drives out of Nairobi. The cabin is clean, the air conditioning is strong, and the seats are kept in good condition.</p>
+        <p>Pick-up is from our Westlands base. A driver can be added on request. Please read the hire terms before you enquire.</p>
+      </section>
+
+      <section class="block">
+        <h2>What this car offers</h2>
+        <div class="amenities">
+          <div><h3>Essentials</h3><ul><li>Air conditioning</li><li>Bluetooth</li><li>USB charging</li></ul></div>
+          <div><h3>Safety</h3><ul><li>Airbags</li><li>ABS brakes</li><li>Child seat available</li></ul></div>
+          <div><h3>Comfort</h3><ul><li>Leather seats</li><li>Cruise control</li><li>Third-row seating</li></ul></div>
+          <div><h3>Policy</h3><ul><li>Driver available</li><li>Fuel: full to full</li><li>One-way hire on request</li></ul></div>
+        </div>
+      </section>
+
+      <section class="block terms">
+        <h2>Hire terms</h2>
+        <dl>
+          <dt>Minimum age</dt><dd>25 years</dd>
+          <dt>Driving licence</dt><dd>At least 3 years held</dd>
+          <dt>Mileage</dt><dd>200 km per day included. Extra kilometres charged.</dd>
+          <dt>Fuel</dt><dd>Return with the same level as collected.</dd>
+          <dt>Insurance</dt><dd>Comprehensive cover with an excess. Excess shown as an amount on enquiry.</dd>
+          <dt>Deposit</dt><dd>Refundable on return, subject to inspection.</dd>
+          <dt>Driver</dt><dd>Available at an extra daily rate.</dd>
+        </dl>
+      </section>
+    </div>
+
+    <aside class="card" aria-label="Pricing and enquiry">
+      <div class="price">KES 12,000 <small>per day</small></div>
+      <div class="deposit">Weekly rate KES 75,000 · Deposit KES 30,000</div>
+      <a class="rh-btn whatsapp" href="https://wa.me/254700000000?text=Hello%20Rence%20Homes%2C%20I%20am%20interested%20in%20RHC-0001%20Toyota%20Prado%202019%20for%20hire." target="_blank" rel="noopener">Enquire on WhatsApp</a>
+      <a class="rh-btn secondary" href="#enquiry">Send an enquiry</a>
+      <div class="note">We reply during business hours. Pricing and availability are confirmed by our team before any hire.</div>
+      <form class="enquiry" id="enquiry" onsubmit="event.preventDefault(); this.querySelector('button').textContent='Sent (prototype only)';">
+        <label for="n">Your name</label><input id="n" required>
+        <label for="p">Phone (+254)</label><input id="p" inputmode="tel" required>
+        <label for="d">Dates you need the car</label><input id="d" placeholder="For example 14 to 18 December">
+        <label for="m">Message</label><textarea id="m" rows="3"></textarea>
+        <button type="submit">Send enquiry</button>
+      </form>
+      <div class="company"><img class="rh-badge" src="brand/rence-logo-badge.png" alt=""><div><b>Rence Homes Limited</b><small>Replies within business hours</small></div></div>
+    </aside>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="wrap rh-footer-tag"><b>Rence Homes Limited</b> · Real Estate Redefined · Nairobi, Kenya · Vehicle details and owner information are kept private.</div>
+</footer>
+
+</body>
+</html>

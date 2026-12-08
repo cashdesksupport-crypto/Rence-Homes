@@ -1,0 +1,14 @@
+import { supabase } from '../api/helpers.js';
+import { createClient } from '@supabase/supabase-js';
+const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const { data: session } = await anon.auth.signInWithPassword({ email: 'admin@rencehomes.co.ke', password: 'RenceAdmin2026!' });
+const header = `Bearer ${session.access_token}`;
+const token = String(header || '').replace(/^Bearer\s+/i, '').trim();
+console.log('token prefix:', token.slice(0, 12), 'segments', token.split('.').length, 'same as raw:', token === session.access_token);
+const r = await supabase.auth.getUser(token);
+console.log('getUser(token):', r.error?.message ?? 'ok', r.error?.status, r.data?.user?.email);
+const r2 = await supabase.auth.getUser();
+console.log('getUser() with no session on helpers client:', r2.error?.message ?? 'ok');
+const r3 = await supabase.auth.getClaims(token);
+console.log('getClaims(token):', r3.error?.message ?? 'ok');
+process.exit(0);

@@ -1,0 +1,955 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const nowIso = () => new Date().toISOString();
+
+function createSeedData() {
+  return {
+    settings: [
+      {
+        id: 1,
+        company_name: 'Rence Homes Limited',
+        tagline: 'Real Estate Redefined.',
+        phone: '0700 288825',
+        whatsapp: '254700288825',
+        email: 'rencehomeslimited@gmail.com',
+        listings_email: 'rencehomesltd@gmail.com',
+        address: 'Philadelphia House, 4th Floor, Nairobi',
+        registered: '3 November 2022',
+        module_houses: true,
+        module_stays: true,
+        module_cars: true,
+        facebook: 'https://facebook.com/rencehomes',
+        instagram: 'https://instagram.com/rencehomes',
+        updated_at: '2026-12-01T08:00:00.000Z',
+      },
+    ],
+    staff: [
+      {
+        id: 1,
+        auth_user_id: 'auth-admin-1',
+        name: 'Rence Admin',
+        email: 'admin@rencehomes.co.ke',
+        phone: '0700 288825',
+        role: 'admin',
+        status: 'active',
+        can_view_all_clients: true,
+        is_sample: false,
+        created_at: '2026-01-10T08:00:00.000Z',
+      },
+      {
+        id: 2,
+        auth_user_id: 'auth-agent-2',
+        name: 'Jane Njeri',
+        email: 'jane.njeri@rencehomes.co.ke',
+        phone: '0712 345 678',
+        role: 'agent',
+        status: 'active',
+        can_view_all_clients: false,
+        is_sample: false,
+        created_at: '2026-01-15T08:00:00.000Z',
+      },
+      {
+        id: 3,
+        auth_user_id: 'auth-agent-3',
+        name: 'Peter Mwangi',
+        email: 'peter.mwangi@rencehomes.co.ke',
+        phone: '0722 987 654',
+        role: 'agent',
+        status: 'active',
+        can_view_all_clients: false,
+        is_sample: false,
+        created_at: '2026-02-01T08:00:00.000Z',
+      },
+      {
+        id: 4,
+        auth_user_id: 'auth-acct-4',
+        name: 'Grace Wanjiku',
+        email: 'accounts@rencehomes.co.ke',
+        phone: '0733 456 789',
+        role: 'accountant',
+        status: 'active',
+        can_view_all_clients: true,
+        is_sample: false,
+        created_at: '2026-02-10T08:00:00.000Z',
+      },
+    ],
+    projects: [
+      {
+        id: 1,
+        kind: 'land_project',
+        name: 'Oltepesi Prime Plots',
+        area: 'Oltepesi, Kajiado County',
+        summary: 'Serviced 50 x 100 residential plots along the Magadi Road growth corridor with ready individual title deeds.',
+        description: 'Well-drained red-soil 50 x 100 plots in Oltepesi with graded access roads, perimeter fencing, beacon certificates and ready freehold title deeds.',
+        plot_size: '50 x 100 ft (1/8 Acre)',
+        price: 'KES 450,000',
+        payment_terms: 'KES 100,000 deposit, balance in 6 monthly instalments',
+        features: ['Ready freehold title deeds', 'Graded access roads', 'Beacons & survey plan', 'Water & power nearby'],
+        image: '/images/oltepesi.jpg',
+        map_link: 'https://www.google.com/maps?q=-1.5642,36.6815',
+        status: 'selling_now',
+        sort: 1,
+      },
+      {
+        id: 2,
+        kind: 'land_project',
+        name: 'Kitengela Phase 3 Gardens',
+        area: 'Kitengela, Kajiado County',
+        summary: 'Controlled residential estate plots 10 minutes from Kitengela town with perimeter wall and borehole water.',
+        description: 'Gated 50 x 100 residential plots in Kitengela Phase 3 ideal for immediate settlement or capital appreciation, complete with ready titles.',
+        plot_size: '50 x 100 ft (1/8 Acre)',
+        price: 'KES 850,000',
+        payment_terms: '30% deposit, balance over 6 to 12 months',
+        features: ['Individual title deeds', 'Gated perimeter', 'Borehole water on site', 'Electricity on site'],
+        image: '/images/kitengela.jpg',
+        map_link: 'https://www.google.com/maps?q=-1.4754,36.9612',
+        status: 'selling_now',
+        sort: 2,
+      },
+      {
+        id: 3,
+        kind: 'land_project',
+        name: 'Kiserian Ridge View',
+        area: 'Kiserian, Kajiado County',
+        summary: 'Scenic 50 x 100 plots overlooking Ngong Hills with all-weather road access and clean titles.',
+        description: 'Prime residential plots in Kiserian near schools and shopping centres, offering peaceful living with fast access to Nairobi via Magadi Road.',
+        plot_size: '50 x 100 ft (1/8 Acre)',
+        price: 'KES 720,000',
+        payment_terms: 'KES 200,000 deposit, balance in 6 months',
+        features: ['Clean title deeds', 'Ngong Hills views', 'All-weather murram road', 'Ready for immediate build'],
+        image: '/images/kiserian.jpg',
+        map_link: 'https://www.google.com/maps?q=-1.4302,36.6853',
+        status: 'selling_now',
+        sort: 3,
+      },
+      {
+        id: 4,
+        kind: 'portfolio',
+        name: 'Commercial Property Management — Upper Hill & CBD',
+        area: 'Nairobi',
+        summary: 'Full-service building management including tenant vetting, rent collection, service charge accounting and maintenance.',
+        description: 'We manage multi-tenant commercial and mixed-use buildings across Nairobi with transparent monthly owner statements and proactive preventative maintenance.',
+        plot_size: null,
+        price: null,
+        payment_terms: null,
+        features: ['Tenant onboarding & leases', 'Monthly rent collection', 'Preventative maintenance', 'Owner financial statements'],
+        image: '/images/commercial.jpg',
+        map_link: null,
+        status: 'active',
+        sort: 4,
+      },
+      {
+        id: 5,
+        kind: 'portfolio',
+        name: 'Property Consultancy & Due Diligence',
+        area: 'Nairobi & Kajiado',
+        summary: 'Independent title searches, boundary verification, feasibility studies and guided site inspections.',
+        description: 'Before buyers commit capital, our consultancy desk verifies registry records, county rates clearance, beacon alignment and fair market pricing.',
+        plot_size: null,
+        price: null,
+        payment_terms: null,
+        features: ['Official land registry search', 'Survey & beacon verification', 'Market valuation guidance', 'Escorted site visits'],
+        image: '/images/consultancy.jpg',
+        map_link: null,
+        status: 'active',
+        sort: 5,
+      },
+      {
+        id: 6,
+        kind: 'portfolio',
+        name: 'Kitengela Phase 1 & 2 — Completed',
+        area: 'Kitengela, Kajiado County',
+        summary: '42 residential plots sold out and 100% titled to homeowners and investors.',
+        description: 'Our earlier Kitengela phases are fully sold out with all title transfers completed and active residential construction underway.',
+        plot_size: '50 x 100 ft',
+        price: 'Sold out',
+        payment_terms: null,
+        features: ['42 plots delivered', '100% titles transferred', 'Active neighbourhood'],
+        image: '/images/nairobi-skyline.jpg',
+        map_link: null,
+        status: 'completed',
+        sort: 6,
+      },
+    ],
+    listings: [
+      {
+        id: 1,
+        ref: 'RH-LAND-0001',
+        type: 'land',
+        title: 'Oltepesi Prime 50x100 Plot — Block A',
+        location: 'Oltepesi, Kajiado County',
+        description: 'Level 50 x 100 ft freehold plot 800m off Magadi Road. Surveyed with concrete beacons, graded 9m access road and ready individual title deed for transfer.',
+        price: 450000,
+        show_price: true,
+        plot_size: '50 x 100 ft',
+        payment_terms: 'KES 100,000 deposit, balance in 6 monthly instalments (cash discount available)',
+        deal: null,
+        furnished: null,
+        bedrooms: null,
+        bathrooms: null,
+        nightly_rate: null,
+        min_nights: null,
+        max_guests: null,
+        furnishing: null,
+        blocked_dates: null,
+        daily_rate: null,
+        make: null,
+        model: null,
+        year: null,
+        reg_no: null,
+        seats: null,
+        transmission: null,
+        fuel: null,
+        current_mileage: null,
+        next_service_mileage: null,
+        next_service_date: null,
+        insurer: null,
+        policy_no: null,
+        insurance_expiry: null,
+        driver_name: null,
+        driver_phone: null,
+        driver_licence: null,
+        driver_licence_expiry: null,
+        features: ['Freehold title deed', 'Concrete beacons', 'Graded access road', 'Red soil'],
+        photos: ['/images/oltepesi.jpg'],
+        lat: -1.5642,
+        lng: 36.6815,
+        map_link: 'https://www.google.com/maps?q=-1.5642,36.6815',
+        access_note: 'Meet agent at Oltepesi shopping centre 10 minutes before viewing.',
+        status: 'published',
+        agent_id: 2,
+        created_by: 1,
+        is_sample: false,
+        created_at: '2026-10-01T08:00:00.000Z',
+        updated_at: '2026-11-28T10:00:00.000Z',
+      },
+      {
+        id: 2,
+        ref: 'RH-LAND-0002',
+        type: 'land',
+        title: 'Kitengela Phase 3 Corner Plot — Plot 14',
+        location: 'Kitengela, Kajiado County',
+        description: 'Corner residential eighth-acre plot inside Kitengela Phase 3 Gardens. Perimeter fence, borehole water connection on site and ready title deed.',
+        price: 850000,
+        show_price: true,
+        plot_size: '50 x 100 ft',
+        payment_terms: '30% deposit, balance in 6–12 monthly instalments',
+        features: ['Corner plot', 'Borehole water', 'Electricity nearby', 'Ready title deed'],
+        photos: ['/images/kitengela.jpg'],
+        lat: -1.4754,
+        lng: 36.9612,
+        map_link: 'https://www.google.com/maps?q=-1.4754,36.9612',
+        access_note: 'Site gate manned daily 8am–5pm.',
+        status: 'published',
+        agent_id: 2,
+        created_by: 2,
+        is_sample: false,
+        created_at: '2026-10-05T08:00:00.000Z',
+        updated_at: '2026-11-29T10:00:00.000Z',
+      },
+      {
+        id: 3,
+        ref: 'RH-LAND-0003',
+        type: 'land',
+        title: 'Kiserian Ridge View 50x100 Plot — Plot 07',
+        location: 'Kiserian, Kajiado County',
+        description: 'Elevated residential plot with panoramic views of Ngong Hills. Ideal for a family home with schools and amenities within 1.5 km.',
+        price: 720000,
+        show_price: true,
+        plot_size: '50 x 100 ft',
+        payment_terms: 'KES 200,000 deposit, balance over 6 months',
+        features: ['Ngong Hills views', 'All-weather road', 'Clean title deed', 'Residential neighbourhood'],
+        photos: ['/images/kiserian.jpg'],
+        lat: -1.4302,
+        lng: 36.6853,
+        map_link: 'https://www.google.com/maps?q=-1.4302,36.6853',
+        access_note: null,
+        status: 'published',
+        agent_id: 3,
+        created_by: 3,
+        is_sample: false,
+        created_at: '2026-10-12T08:00:00.000Z',
+        updated_at: '2026-11-30T10:00:00.000Z',
+      },
+      {
+        id: 4,
+        ref: 'RH-LAND-0004',
+        type: 'land',
+        title: 'Oltepesi Quarter-Acre Commercial Frontage',
+        location: 'Oltepesi, Kajiado County',
+        description: 'Double 50 x 100 plot fronting the main access corridor, suitable for mixed-use shops or apartments.',
+        price: 920000,
+        show_price: true,
+        plot_size: '100 x 100 ft (1/4 Acre)',
+        payment_terms: '40% deposit, balance in 6 months',
+        features: ['Commercial frontage', 'Double plot', 'Ready title', 'Power pole on boundary'],
+        photos: ['/images/oltepesi.jpg'],
+        lat: -1.5621,
+        lng: 36.6834,
+        map_link: 'https://www.google.com/maps?q=-1.5621,36.6834',
+        status: 'pending',
+        agent_id: 3,
+        created_by: 3,
+        is_sample: false,
+        created_at: '2026-12-02T08:00:00.000Z',
+        updated_at: '2026-12-05T10:00:00.000Z',
+      },
+      {
+        id: 7,
+        ref: 'RH-HSE-0007',
+        type: 'house',
+        title: '4-Bed Maisonette with DSQ, Kitengela',
+        location: 'Kitengela, Kajiado County',
+        description: 'Modern four-bedroom maisonette sitting on a fenced quarter-acre with master en-suite, solar water heating, borehole water and paved parking for three cars.',
+        price: 8500000,
+        show_price: true,
+        deal: 'sale',
+        furnished: false,
+        bedrooms: 4,
+        bathrooms: 3,
+        features: ['Master en-suite', 'Fenced compound', 'Borehole water', 'Solar water heater'],
+        photos: ['/images/house-sample.jpg'],
+        lat: -1.4705,
+        lng: 36.9595,
+        map_link: 'https://www.google.com/maps?q=-1.4705,36.9595',
+        status: 'published',
+        agent_id: 2,
+        created_by: 1,
+        is_sample: true,
+        created_at: '2026-11-10T08:00:00.000Z',
+        updated_at: '2026-12-01T10:00:00.000Z',
+      },
+      {
+        id: 8,
+        ref: 'RH-STAY-0008',
+        type: 'stay',
+        title: 'Furnished 2-Bed Executive Apartment, Westlands',
+        location: 'Westlands, Nairobi',
+        description: 'Bright two-bedroom furnished apartment with high-speed fibre Wi-Fi, dedicated work desk, backup generator and 24-hour manned gate.',
+        nightly_rate: 6500,
+        min_nights: 2,
+        max_guests: 4,
+        bedrooms: 2,
+        furnishing: 'Fully furnished',
+        blocked_dates: [{ start: '2027-01-05', end: '2027-01-09' }],
+        features: ['Fibre Wi-Fi', 'Dedicated workspace', '24-hour security', 'Secure parking'],
+        photos: ['/images/stay-sample.jpg'],
+        lat: -1.2677,
+        lng: 36.8108,
+        map_link: 'https://www.google.com/maps?q=-1.2677,36.8108',
+        status: 'published',
+        agent_id: 2,
+        created_by: 1,
+        is_sample: true,
+        created_at: '2026-11-12T08:00:00.000Z',
+        updated_at: '2026-12-01T10:00:00.000Z',
+      },
+      {
+        id: 9,
+        ref: 'RH-CAR-0009',
+        type: 'car',
+        title: 'Toyota Land Cruiser Prado TX (7 seats)',
+        location: 'Nairobi',
+        description: 'Seven-seat automatic 4x4 SUV ideal for site visits, corporate travel and upcountry trips. Comprehensive insurance included.',
+        daily_rate: 12000,
+        make: 'Toyota',
+        model: 'Land Cruiser Prado TX',
+        year: 2019,
+        reg_no: 'KDA 482B',
+        seats: 7,
+        transmission: 'Automatic',
+        fuel: 'Diesel',
+        current_mileage: 98500,
+        next_service_mileage: 100000,
+        next_service_date: '2026-12-18',
+        insurer: 'Madison Insurance',
+        policy_no: 'MC/2026/10482',
+        insurance_expiry: '2027-06-30',
+        driver_name: 'Samuel Kiprop',
+        driver_phone: '0722 111 222',
+        driver_licence: 'DL-994120',
+        driver_licence_expiry: '2027-10-01',
+        features: ['7 seats', 'Automatic 4x4', 'Comprehensive insurance', 'Driver available'],
+        photos: ['/images/car-sample.jpg'],
+        lat: -1.2921,
+        lng: 36.8219,
+        map_link: 'https://www.google.com/maps?q=-1.2921,36.8219',
+        status: 'published',
+        agent_id: 3,
+        created_by: 1,
+        is_sample: true,
+        created_at: '2026-11-15T08:00:00.000Z',
+        updated_at: '2026-12-01T10:00:00.000Z',
+      },
+    ],
+    clients: [
+      {
+        id: 1,
+        name: 'David Kamau',
+        phone: '0721 445 890',
+        email: 'dkamau@example.co.ke',
+        id_number: '28491032',
+        notes: 'Interested in Kitengela Phase 3 residential plot on 6-month plan.',
+        source: 'website',
+        agent_id: 2,
+        is_sample: false,
+        created_at: '2026-11-01T09:00:00.000Z',
+      },
+      {
+        id: 2,
+        name: 'Mary Wambui',
+        phone: '0714 882 310',
+        email: 'mwambui@example.co.ke',
+        id_number: '31049211',
+        notes: 'Booked Westlands short stay for corporate guests.',
+        source: 'referral',
+        agent_id: 2,
+        is_sample: false,
+        created_at: '2026-11-10T11:30:00.000Z',
+      },
+      {
+        id: 3,
+        name: 'Brian Ochieng',
+        phone: '0735 220 911',
+        email: 'bochieng@example.co.ke',
+        id_number: '29551044',
+        notes: 'Looking at Kiserian Ridge View plots for immediate build.',
+        source: 'walk-in',
+        agent_id: 3,
+        is_sample: false,
+        created_at: '2026-11-18T14:15:00.000Z',
+      },
+    ],
+    enquiries: [
+      {
+        id: 1,
+        name: 'Lucy Muthoni',
+        phone: '0724 910 223',
+        email: 'lucy.m@example.co.ke',
+        message: 'Would like to view Oltepesi Prime Plot this Saturday morning.',
+        listing_id: 1,
+        preferred_start: null,
+        preferred_end: null,
+        agent_id: 2,
+        status: 'new',
+        converted_client_id: null,
+        notes: 'Follow up with meeting pin.',
+        source: 'website',
+        created_at: '2026-12-05T10:00:00.000Z',
+      },
+      {
+        id: 2,
+        name: 'Samuel Kiprop',
+        phone: '0711 334 556',
+        email: 'skiprop@example.co.ke',
+        message: 'Please send payment plan breakdown for Kiserian Plot 07.',
+        listing_id: 3,
+        preferred_start: null,
+        preferred_end: null,
+        agent_id: 3,
+        status: 'contacted',
+        converted_client_id: null,
+        notes: 'Sent brochure via WhatsApp.',
+        source: 'website',
+        created_at: '2026-12-04T15:20:00.000Z',
+      },
+    ],
+    viewings: [
+      {
+        id: 1,
+        client_id: 1,
+        listing_id: 2,
+        date: '2026-12-10',
+        time: '10:30',
+        status: 'confirmed',
+        notes: 'Meet at Kitengela Total petrol station.',
+        agent_id: 2,
+        created_at: '2026-12-03T09:00:00.000Z',
+      },
+      {
+        id: 2,
+        client_id: 3,
+        listing_id: 3,
+        date: '2026-12-12',
+        time: '14:00',
+        status: 'scheduled',
+        notes: 'Inspect beacon markers and road access.',
+        agent_id: 3,
+        created_at: '2026-12-04T12:00:00.000Z',
+      },
+    ],
+    reservations: [
+      {
+        id: 1,
+        ref: 'RES-2026-0001',
+        client_id: 1,
+        listing_id: 2,
+        agent_id: 2,
+        start_date: '2026-11-15',
+        end_date: null,
+        total: 850000,
+        payment_plan: '6 monthly instalments',
+        status: 'active',
+        notes: 'Sale agreement signed; deposit received.',
+        created_at: '2026-11-15T10:00:00.000Z',
+      },
+      {
+        id: 2,
+        ref: 'RES-2026-0002',
+        client_id: 2,
+        listing_id: 8,
+        agent_id: 2,
+        start_date: '2026-12-16',
+        end_date: '2026-12-21',
+        total: 32500,
+        payment_plan: 'Full payment on check-in',
+        status: 'reserved',
+        notes: '5 nights executive stay.',
+        created_at: '2026-12-01T11:00:00.000Z',
+      },
+    ],
+    payments: [
+      {
+        id: 1,
+        reservation_id: 1,
+        client_id: 1,
+        amount: 300000,
+        method: 'Bank transfer',
+        purpose: 'Deposit',
+        status: 'received',
+        reference: 'KCB-9811042',
+        paid_date: '2026-11-15',
+        recorded_by: 4,
+        notes: 'Initial 35% deposit cleared.',
+        created_at: '2026-11-15T11:00:00.000Z',
+      },
+      {
+        id: 2,
+        reservation_id: 2,
+        client_id: 2,
+        amount: 15000,
+        method: 'M-Pesa',
+        purpose: 'Booking deposit',
+        status: 'received',
+        reference: 'SK91MPESA4',
+        paid_date: '2026-12-02',
+        recorded_by: 4,
+        notes: 'Confirmed via M-Pesa paybill.',
+        created_at: '2026-12-02T14:00:00.000Z',
+      },
+    ],
+    notifications: [
+      {
+        id: 1,
+        staff_id: 1,
+        type: 'approval',
+        message: 'Peter Mwangi submitted "Oltepesi Quarter-Acre Commercial Frontage" for approval.',
+        read: false,
+        link: '/portal/approvals',
+        created_at: '2026-12-05T10:05:00.000Z',
+      },
+      {
+        id: 2,
+        staff_id: 2,
+        type: 'enquiry',
+        message: 'New enquiry from Lucy Muthoni about "Oltepesi Prime 50x100 Plot — Block A".',
+        read: false,
+        link: '/portal/enquiries',
+        created_at: '2026-12-05T10:01:00.000Z',
+      },
+    ],
+    audit_logs: [
+      {
+        id: 1,
+        actor_id: 3,
+        actor_name: 'Peter Mwangi',
+        action: 'listing.submitted',
+        entity: 'listings',
+        entity_id: '4',
+        details: { title: 'Oltepesi Quarter-Acre Commercial Frontage', type: 'land', status: 'pending' },
+        created_at: '2026-12-05T10:05:00.000Z',
+      },
+      {
+        id: 2,
+        actor_id: 4,
+        actor_name: 'Grace Wanjiku',
+        action: 'payment.recorded',
+        entity: 'payments',
+        entity_id: '2',
+        details: { amount: 15000, method: 'M-Pesa', reservation_id: 2 },
+        created_at: '2026-12-02T14:00:00.000Z',
+      },
+    ],
+  };
+}
+
+const g = globalThis;
+if (!g.__RENCE_MOCK_DB__) {
+  const tables = createSeedData();
+  const nextIds = {};
+  for (const [k, rows] of Object.entries(tables)) {
+    nextIds[k] = rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1;
+  }
+  const passwords = new Map([
+    ['auth-admin-1', 'RenceAdmin2026!'],
+    ['auth-agent-2', 'AgentJane2026!'],
+    ['auth-agent-3', 'AgentPeter2026!'],
+    ['auth-acct-4', 'Accounts2026!'],
+  ]);
+  const tokens = new Map();
+  g.__RENCE_MOCK_DB__ = { tables, nextIds, passwords, tokens };
+}
+
+const state = g.__RENCE_MOCK_DB__;
+
+function clone(v) {
+  return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+}
+
+function makeToken(user) {
+  const payload = Buffer.from(JSON.stringify({ sub: user.id, email: user.email, iat: Date.now() })).toString('base64url');
+  return `mock.${payload}.${crypto.randomBytes(8).toString('hex')}`;
+}
+
+function parseToken(token) {
+  if (!token) return null;
+  if (state.tokens.has(token)) return state.tokens.get(token);
+  const parts = String(token).split('.');
+  if (parts.length === 3 && parts[0] === 'mock') {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      if (payload?.sub && payload?.email) {
+        return { id: payload.sub, email: payload.email };
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function matchLike(val, pattern) {
+  if (val == null) return false;
+  const escaped = String(pattern)
+    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/[%*]/g, '.*');
+  return new RegExp(`^${escaped}$`, 'i').test(String(val));
+}
+
+function parseOrExpr(expr) {
+  return String(expr)
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const firstDot = part.indexOf('.');
+      const secondDot = part.indexOf('.', firstDot + 1);
+      if (firstDot === -1 || secondDot === -1) return null;
+      return {
+        col: part.slice(0, firstDot),
+        op: part.slice(firstDot + 1, secondDot),
+        val: part.slice(secondDot + 1),
+      };
+    })
+    .filter(Boolean);
+}
+
+function projectRow(row, cols) {
+  if (!cols || cols === '*') return clone(row);
+  const keys = String(cols)
+    .split(',')
+    .map((c) => c.trim())
+    .filter(Boolean);
+  if (!keys.length || keys.includes('*')) return clone(row);
+  const out = {};
+  for (const k of keys) {
+    if (k in row) out[k] = clone(row[k]);
+  }
+  return out;
+}
+
+class QueryBuilder {
+  constructor(tableName) {
+    this.tableName = tableName;
+    this.op = 'select';
+    this.selectCols = '*';
+    this.selectOpts = {};
+    this.insertPayload = null;
+    this.updatePayload = null;
+    this.filters = [];
+    this.orders = [];
+    this.limitNum = null;
+    this.expectSingle = false;
+    this.expectMaybeSingle = false;
+  }
+
+  select(cols = '*', opts = {}) {
+    if (this.op === 'select') this.op = 'select';
+    this.selectCols = cols;
+    this.selectOpts = opts || {};
+    return this;
+  }
+
+  insert(payload) {
+    this.op = 'insert';
+    this.insertPayload = payload;
+    return this;
+  }
+
+  update(payload) {
+    this.op = 'update';
+    this.updatePayload = payload;
+    return this;
+  }
+
+  delete() {
+    this.op = 'delete';
+    return this;
+  }
+
+  eq(col, val) {
+    this.filters.push((r) => r[col] === val);
+    return this;
+  }
+
+  neq(col, val) {
+    this.filters.push((r) => r[col] !== val);
+    return this;
+  }
+
+  in(col, vals) {
+    const set = new Set(Array.isArray(vals) ? vals : []);
+    this.filters.push((r) => set.has(r[col]));
+    return this;
+  }
+
+  like(col, pattern) {
+    this.filters.push((r) => matchLike(r[col], pattern));
+    return this;
+  }
+
+  ilike(col, pattern) {
+    this.filters.push((r) => matchLike(r[col], pattern));
+    return this;
+  }
+
+  or(expr) {
+    const clauses = parseOrExpr(expr);
+    this.filters.push((r) =>
+      clauses.some((c) => {
+        if (c.op === 'ilike' || c.op === 'like') return matchLike(r[c.col], c.val);
+        if (c.op === 'eq') return String(r[c.col] ?? '') === c.val;
+        return false;
+      }),
+    );
+    return this;
+  }
+
+  order(col, opts = {}) {
+    this.orders.push({ col, ascending: opts.ascending !== false, nullsFirst: Boolean(opts.nullsFirst) });
+    return this;
+  }
+
+  limit(n) {
+    this.limitNum = n;
+    return this;
+  }
+
+  single() {
+    this.expectSingle = true;
+    return this;
+  }
+
+  maybeSingle() {
+    this.expectMaybeSingle = true;
+    return this;
+  }
+
+  _execute() {
+    const rows = state.tables[this.tableName];
+    if (!rows) {
+      return { data: null, count: 0, error: { message: `Table "${this.tableName}" does not exist.` } };
+    }
+
+    const match = (r) => this.filters.every((fn) => fn(r));
+
+    if (this.op === 'insert') {
+      const items = Array.isArray(this.insertPayload) ? this.insertPayload : [this.insertPayload];
+      const created = items.map((item) => {
+        const id = item.id ?? state.nextIds[this.tableName]++;
+        const row = {
+          ...clone(item),
+          id,
+          created_at: item.created_at ?? nowIso(),
+          ...(this.tableName === 'listings' || this.tableName === 'settings'
+            ? { updated_at: item.updated_at ?? nowIso() }
+            : {}),
+        };
+        rows.push(row);
+        return projectRow(row, this.selectCols);
+      });
+      if (this.expectSingle || this.expectMaybeSingle) {
+        return { data: created[0] ?? null, count: created.length, error: null };
+      }
+      return { data: created, count: created.length, error: null };
+    }
+
+    if (this.op === 'update') {
+      const updated = [];
+      for (let i = 0; i < rows.length; i++) {
+        if (match(rows[i])) {
+          rows[i] = { ...rows[i], ...clone(this.updatePayload) };
+          updated.push(projectRow(rows[i], this.selectCols));
+        }
+      }
+      if (this.expectSingle) {
+        if (!updated.length) return { data: null, error: { message: 'No matching row found.' } };
+        return { data: updated[0], error: null };
+      }
+      if (this.expectMaybeSingle) {
+        return { data: updated[0] ?? null, error: null };
+      }
+      return { data: updated, error: null };
+    }
+
+    if (this.op === 'delete') {
+      const deleted = [];
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (match(rows[i])) {
+          deleted.unshift(projectRow(rows[i], this.selectCols));
+          rows.splice(i, 1);
+        }
+      }
+      return { data: deleted, error: null };
+    }
+
+    // select
+    let matched = rows.filter(match);
+    const totalCount = matched.length;
+    if (this.selectOpts?.head) {
+      return { data: null, count: totalCount, error: null };
+    }
+
+    if (this.orders.length) {
+      matched = [...matched].sort((a, b) => {
+        for (const o of this.orders) {
+          const av = a[o.col];
+          const bv = b[o.col];
+          if (av == null && bv == null) continue;
+          if (av == null) return o.nullsFirst ? -1 : 1;
+          if (bv == null) return o.nullsFirst ? 1 : -1;
+          if (av < bv) return o.ascending ? -1 : 1;
+          if (av > bv) return o.ascending ? 1 : -1;
+        }
+        return 0;
+      });
+    }
+
+    if (this.limitNum != null) {
+      matched = matched.slice(0, this.limitNum);
+    }
+
+    const projected = matched.map((r) => projectRow(r, this.selectCols));
+    if (this.expectSingle) {
+      if (projected.length === 0) return { data: null, count: 0, error: { message: 'Row not found.' } };
+      return { data: projected[0], count: totalCount, error: null };
+    }
+    if (this.expectMaybeSingle) {
+      return { data: projected[0] ?? null, count: totalCount, error: null };
+    }
+    return { data: projected, count: totalCount, error: null };
+  }
+
+  then(resolve, reject) {
+    try {
+      return Promise.resolve(this._execute()).then(resolve, reject);
+    } catch (err) {
+      return Promise.reject(err).then(resolve, reject);
+    }
+  }
+}
+
+const uploadsDir = path.resolve(process.cwd(), 'uploads');
+
+const mockSupabase = {
+  from(tableName) {
+    return new QueryBuilder(tableName);
+  },
+  auth: {
+    async getUser(token) {
+      const user = parseToken(token);
+      if (!user) return { data: { user: null }, error: { message: 'Invalid or expired token.' } };
+      return { data: { user }, error: null };
+    },
+    async signInWithPassword({ email, password }) {
+      const norm = String(email || '').trim().toLowerCase();
+      const staff = state.tables.staff.find((s) => s.email.toLowerCase() === norm);
+      if (!staff || !staff.auth_user_id) {
+        return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } };
+      }
+      const expected = state.passwords.get(staff.auth_user_id);
+      if (!expected || expected !== password) {
+        return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } };
+      }
+      const user = { id: staff.auth_user_id, email: staff.email };
+      const access_token = makeToken(user);
+      state.tokens.set(access_token, user);
+      return {
+        data: { user, session: { access_token, refresh_token: access_token, user } },
+        error: null,
+      };
+    },
+    async signUp({ email, password }) {
+      const norm = String(email || '').trim().toLowerCase();
+      const existing = state.tables.staff.find((s) => s.email.toLowerCase() === norm && s.auth_user_id);
+      if (existing) {
+        return { data: { user: null, session: null }, error: { message: 'User already registered.' } };
+      }
+      const uid = `auth-${crypto.randomUUID()}`;
+      state.passwords.set(uid, password);
+      const user = { id: uid, email: norm };
+      const access_token = makeToken(user);
+      state.tokens.set(access_token, user);
+      return {
+        data: { user, session: { access_token, refresh_token: access_token, user } },
+        error: null,
+      };
+    },
+    admin: {
+      async createUser({ email, password }) {
+        const norm = String(email || '').trim().toLowerCase();
+        const uid = `auth-${crypto.randomUUID()}`;
+        state.passwords.set(uid, password);
+        return { data: { user: { id: uid, email: norm } }, error: null };
+      },
+      async updateUserById(uid, { password }) {
+        if (!uid) return { data: null, error: { message: 'Missing user id.' } };
+        state.passwords.set(uid, password);
+        return { data: { user: { id: uid } }, error: null };
+      },
+      async deleteUser(uid) {
+        state.passwords.delete(uid);
+        return { data: {}, error: null };
+      },
+    },
+  },
+  storage: {
+    from() {
+      return {
+        async upload(filePath, buffer) {
+          const dest = path.join(uploadsDir, filePath);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.writeFileSync(dest, buffer);
+          return { data: { path: filePath }, error: null };
+        },
+        getPublicUrl(filePath) {
+          return { data: { publicUrl: `/uploads/${filePath}` } };
+        },
+      };
+    },
+  },
+};
+
+export default mockSupabase;

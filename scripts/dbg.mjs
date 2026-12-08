@@ -1,0 +1,14 @@
+import { createClient } from '@supabase/supabase-js';
+const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const { data: session } = await anon.auth.signInWithPassword({ email: 'admin@rencehomes.co.ke', password: 'RenceAdmin2026!' });
+const r1 = await anon.auth.getUser(session.access_token);
+console.log('getUser(token):', r1.error?.message, r1.data?.user?.email);
+const r2 = await anon.auth.getUser();
+console.log('getUser():', r2.error?.message, r2.data?.user?.email);
+const r3 = await anon.auth.getClaims(session.access_token);
+console.log('getClaims:', r3.error?.message, JSON.stringify(r3.data?.claims)?.slice(0,200));
+const res = await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL + '/auth/v1/user', { headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + session.access_token } });
+console.log('raw /user:', res.status, (await res.text()).slice(0, 200));
+const staff = await anon.from('staff').select('id,name,role');
+console.log('staff read via anon:', staff.error?.message ?? staff.data?.length);
+process.exit(0);

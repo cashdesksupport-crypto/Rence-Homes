@@ -1,0 +1,163 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Pencil, Phone, MessageCircle, CalendarPlus, BookPlus, CreditCard, Mail, UserX, ArrowLeft } from 'lucide-react';
+import { useFetch } from '../../lib/hooks';
+import type { Client, Enquiry, Payment, Reservation, Viewing } from '../../lib/types';
+import { useAuth } from '../../contexts/AuthContext';
+import { can } from '../../lib/permissions';
+import { fmtKES, fmtDate, initials } from '../../lib/format';
+import { waLink } from '../../lib/links';
+import { Button, Card, ErrorState, PageHeader, Spinner, StatusPill, Th, Td } from '../../components/ui';
+import { ClientForm, DataTable, PaymentForm, ReservationForm, ViewingForm } from '../../components/portal/shared';
+
+export default function ClientDetailPage() {
+  const { id } = useParams();
+  const { role } = useAuth();
+  const navigate = useNavigate();
+  const { data: clients, loading, error } = useFetch<Client[]>('/clients');
+  const { data: viewings, reload: reloadViewings } = useFetch<Viewing[]>('/viewings');
+  const { data: reservations, reload: reloadReservations } = useFetch<Reservation[]>('/reservations');
+  const { data: payments, reload: reloadPayments } = useFetch<Payment[]>('/payments');
+  const { data: enquiries } = useFetch<Enquiry[]>('/enquiries');
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [viewingOpen, setViewingOpen] = useState(false);
+  const [reservationOpen, setReservationOpen] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+
+  if (loading) return <Spinner label="Loading client…" />;
+  if (error) return <ErrorState message={error} />;
+  const client = (clients || []).find((c) => c.id === Number(id));
+  if (!client) return <ErrorState message="That client does not exist, or belongs to another agent." onRetry={() => navigate('/portal/clients')} />;
+
+  const myViewings = (viewings || []).filter((v) => v.client_id === client.id);
+  const myReservations = (reservations || []).filter((r) => r.client_id === client.id);
+  const myPayments = (payments || []).filter((p) => myReservations.some((r) => r.id === p.reservation_id));
+  const myEnquiries = (enquiries || []).filter((e) => e.converted_client_id === client.id);
+  const total = myReservations.filter((r) => r.status !== 'cancelled').reduce((s, r) => s + Number(r.total || 0), 0);
+  const paid = myReservations.reduce((s, r) => s + Number(r.paid || 0), 0);
+
+  return (
+    <>
+      <Button variant="ghost" size="sm" to="/portal/clients" icon={<ArrowLeft className="h-4 w-4" />} className="mb-2">All clients</Button>
+      <PageHeader
+        title={client.name}
+        description={`${client.source ? `Source: ${client.source}` : 'Client record'} · Added ${fmtDate(client.created_at?.slice(0, 10))}${client.agent_name ? ` · Agent: ${client.agent_name}` : ''}`}
+        actions={
+          <>
+            {can(role, 'write') && <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => setEditOpen(true)}>Edit</Button>}
+            {can(role, 'write') && <Button variant="secondary" icon={<CalendarPlus className="h-4 w-4" />} onClick={() => setViewingOpen(true)}>Viewing</Button>}
+            {can(role, 'write') && <Button icon={<BookPlus className="h-4 w-4" />} onClick={() => setReservationOpen(true)}>Reservation</Button>}
+            {can(role, 'write') && <Button variant="whatsapp" icon={<CreditCard className="h-4 w-4" />} onClick={() => setPaymentOpen(true)}>Payment</Button>}
+          </>
+        }
+      />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card>
+          <div className="flex items-center gap-4">
+            <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-navy/10 font-display text-xl font-bold text-navy">{initials(client.name)}</span>
+            <div>
+              <p className="text-lg font-bold text-ink">{client.name}</p>
+              {client.id_number && <p className="text-xs text-ink-muted">ID: {client.id_number}</p>}
+            </div>
+          </div>
+          <dl className="mt-5 space-y-2 text-sm">
+            <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Phone</dt><dd className="tabular font-semibold text-ink">{client.phone ?? '—'}</dd></div>
+            <div className="flex items-start justify-between gap-2"><dt className="text-ink-muted">Email</dt><dd className="break-all text-right font-semibold text-ink">{client.email ?? '—'}</dd></div>
+            <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Agent</dt><dd className="font-semibold text-ink">{client.agent_name ?? '—'}</dd></div>
+            <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Total agreed</dt><dd className="tabular font-semibold text-ink">{fmtKES(total)}</dd></div>
+            <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Paid</dt><dd className="tabular font-semibold text-brand-green">{fmtKES(paid)}</dd></div>
+            <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Balance</dt><dd className="tabular font-semibold text-navy">{fmtKES(Math.max(0, total - paid))}</dd></div>
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {client.phone && <Button size="sm" variant="secondary" href={`tel:${client.phone.replace(/\D/g, '')}`} icon={<Phone className="h-3.5 w-3.5" />}>Call</Button>}
+            <Button size="sm" variant="whatsapp" href={waLink(client.phone, `Hello ${client.name.split(' ')[0]}, this is Rence Homes following up on your interest.`)} icon={<MessageCircle className="h-3.5 w-3.5" />}>WhatsApp</Button>
+            {client.email && <Button size="sm" variant="ghost" href={`mailto:${client.email}`} icon={<Mail className="h-3.5 w-3.5" />}>Email</Button>}
+          </div>
+          {client.notes && <p className="mt-4 rounded-lg bg-mist p-3 text-sm text-ink-muted">{client.notes}</p>}
+        </Card>
+
+        <div className="space-y-6 lg:col-span-2">
+          <Card padded={false}>
+            <div className="flex items-center justify-between px-5 py-4">
+              <h2 className="text-base font-bold text-ink">Reservations & payments</h2>
+              {can(role, 'write') && <Button size="sm" variant="secondary" onClick={() => setReservationOpen(true)} icon={<BookPlus className="h-3.5 w-3.5" />}>Add</Button>}
+            </div>
+            {myReservations.length === 0 ? (
+              <p className="px-5 pb-5 text-sm text-ink-muted">No reservations yet. Create one to track the agreed total, payment plan and deposits.</p>
+            ) : (
+              <div className="table-scroll border-t border-line">
+                <table className="w-full">
+                  <thead><tr><Th>Ref</Th><Th>Listing</Th><Th>Dates</Th><Th>Total</Th><Th>Paid</Th><Th>Balance</Th><Th>Status</Th><Th></Th></tr></thead>
+                  <tbody>
+                    {myReservations.map((r) => (
+                      <tr key={r.id} className="border-t border-line">
+                        <Td className="tabular font-semibold text-ink">{r.ref}</Td>
+                        <Td className="max-w-[200px] truncate">{r.listing_title}</Td>
+                        <Td className="text-xs text-ink-muted">{r.start_date ? `${fmtDate(r.start_date)} → ${fmtDate(r.end_date)}` : '—'}</Td>
+                        <Td className="tabular">{fmtKES(r.total)}</Td>
+                        <Td className="tabular text-brand-green">{fmtKES(r.paid)}</Td>
+                        <Td className="tabular font-semibold">{fmtKES(r.balance)}</Td>
+                        <Td><StatusPill status={r.status} /></Td>
+                        <Td>{can(role, 'write') && r.status !== 'cancelled' && <Button size="sm" variant="ghost" onClick={() => setPaymentOpen(true)} icon={<CreditCard className="h-3.5 w-3.5" />} aria-label="Record payment">Pay</Button>}</Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <Card padded={false}>
+            <div className="flex items-center justify-between px-5 py-4">
+              <h2 className="text-base font-bold text-ink">Payments</h2>
+            </div>
+            {myPayments.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-muted">No payments recorded.</p> : (
+              <DataTable className="rounded-none shadow-none ring-0">
+                <thead><tr><Th>Date</Th><Th>Amount</Th><Th>Method</Th><Th>Reference</Th><Th>Reservation</Th></tr></thead>
+                <tbody>{myPayments.map((p) => <tr key={p.id} className="border-t border-line"><Td className="text-xs">{fmtDate(p.paid_date)}</Td><Td className="tabular font-semibold text-brand-green">{fmtKES(p.amount)}</Td><Td>{p.method}</Td><Td className="text-xs">{p.reference ?? '—'}</Td><Td className="tabular text-xs">{p.reservation_ref ?? myReservations.find((r) => r.id === p.reservation_id)?.ref}</Td></tr>)}</tbody>
+              </DataTable>
+            )}
+          </Card>
+
+          <Card padded={false}>
+            <div className="flex items-center justify-between px-5 py-4">
+              <h2 className="text-base font-bold text-ink">Viewings</h2>
+              {can(role, 'write') && <Button size="sm" variant="secondary" onClick={() => setViewingOpen(true)} icon={<CalendarPlus className="h-3.5 w-3.5" />}>Schedule</Button>}
+            </div>
+            {myViewings.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-muted">No viewings scheduled.</p> : (
+              <ul className="divide-y divide-line border-t border-line">
+                {myViewings.map((v) => (
+                  <li key={v.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                    <span><span className="font-semibold text-ink">{fmtDate(v.date)}</span> · {v.time} · {v.listing_title}</span>
+                    <StatusPill status={v.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card padded={false}>
+            <div className="px-5 py-4"><h2 className="text-base font-bold text-ink">Original enquiry</h2></div>
+            {myEnquiries.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-muted">This client was not created from an enquiry.</p> : (
+              <ul className="divide-y divide-line border-t border-line">
+                {myEnquiries.map((e) => <li key={e.id} className="px-5 py-3 text-sm"><StatusPill status={e.status} /><p className="mt-1.5 text-ink">“{e.message}”</p><p className="text-xs text-ink-muted">Received {fmtDate(e.created_at?.slice(0, 10))}</p></li>)}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      <ClientForm open={editOpen} onClose={() => setEditOpen(false)} onSaved={() => window.location.reload()} initial={client} />
+      <ViewingForm open={viewingOpen} onClose={() => setViewingOpen(false)} onSaved={() => reloadViewings()} defaultClientId={client.id} />
+      <ReservationForm open={reservationOpen} onClose={() => setReservationOpen(false)} onSaved={() => reloadReservations()} defaultClientId={client.id} />
+      <PaymentForm open={paymentOpen} onClose={() => setPaymentOpen(false)} onSaved={() => reloadPayments()} reservations={reservations || []} />
+      <div className="mt-8 text-xs text-ink-muted">
+        Need to remove this client? Use the Clients list. Linked viewings, reservations or payments block deletion with a clear reason.{' '}
+        <Link to="/portal/clients" className="font-semibold text-navy hover:underline">Back to clients</Link>
+      </div>
+      <UserX className="hidden" />
+    </>
+  );
+}

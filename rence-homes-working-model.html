@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rence Homes Limited | Real Estate Redefined.</title>
+<style>
+:root{--navy:#054A81;--green:#148436;--amber:#E0A526;--slate:#8A8F98;--mist:#F4F4F2;--line:#E3E6EA;--ink:#1E2530;--mut:#5B6470;--red:#B3261E}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:var(--mist)}
+h1,h2,h3{font-family:Montserrat,system-ui,sans-serif;margin:0 0 .5em;line-height:1.2}a{color:var(--navy)}
+header.top{background:var(--navy);color:#fff;position:sticky;top:0;z-index:20}
+.bar{max-width:1200px;margin:auto;display:flex;align-items:center;gap:14px;padding:10px 16px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font:800 16px Montserrat,sans-serif;letter-spacing:.5px}
+.badge{width:40px;height:40px;border-radius:50%;background:#fff;color:var(--navy);display:grid;place-items:center;font:800 15px Montserrat;border:3px solid var(--green)}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}nav a{color:#fff;text-decoration:none;padding:8px 12px;border-radius:8px}nav a:hover,nav a.on{background:rgba(255,255,255,.15)}
+.wrap{max-width:1200px;margin:auto;padding:20px 16px}
+.btn{display:inline-block;border:0;border-radius:10px;padding:10px 16px;font:600 14px Inter;cursor:pointer;background:var(--navy);color:#fff;text-decoration:none}
+.btn.g{background:var(--green)}.btn.o{background:#fff;color:var(--navy);border:1px solid var(--navy)}.btn.r{background:var(--red)}.btn.s{padding:6px 10px;font-size:13px}
+.hero{background:linear-gradient(135deg,var(--navy),#0a6aa8);color:#fff;border-radius:18px;padding:48px 28px;margin-bottom:22px}
+.hero h1{font-size:clamp(28px,5vw,44px)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}.pad{padding:16px}
+.ph{height:170px;background:#dfe5ea center/cover;display:grid;place-items:center;color:var(--mut);font-size:13px}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font:600 12px Inter;color:#fff;background:var(--slate)}
+.pill.Published,.pill.Available{background:var(--green)}.pill.Pending{background:var(--amber)}.pill.Reserved{background:var(--amber)}.pill.Sold{background:var(--slate)}.pill.Draft{background:var(--slate)}
+.price{font:700 18px Montserrat;color:var(--navy)}.mut{color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}th{background:#f8f9fa;font:600 12px Inter;text-transform:uppercase;color:var(--mut)}
+.scroll{overflow-x:auto}.side{display:grid;grid-template-columns:220px 1fr;gap:18px}
+.menu{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;height:fit-content;position:sticky;top:76px}
+.menu a{display:flex;justify-content:space-between;padding:10px 12px;border-radius:8px;color:var(--ink);text-decoration:none}.menu a.on,.menu a:hover{background:var(--navy);color:#fff}
+.kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:16px}.kpi div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}.kpi b{display:block;font:800 22px Montserrat;color:var(--navy)}
+label{display:block;font:600 13px Inter;margin:10px 0 4px}input,select,textarea{width:100%;padding:10px;border:1px solid #c9ced6;border-radius:8px;font:inherit;background:#fff}textarea{min-height:80px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;place-items:start center;overflow:auto;z-index:50;padding:20px}.modal.on{display:grid}
+.box{background:#fff;border-radius:14px;max-width:640px;width:100%;padding:20px}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.thumbs div{position:relative}.thumbs img{width:84px;height:64px;object-fit:cover;border-radius:8px}.thumbs button{position:absolute;top:-6px;right:-6px;border:0;background:var(--red);color:#fff;border-radius:50%;width:20px;height:20px;cursor:pointer}
+.warn{background:#fff8e6;border:1px solid var(--amber);padding:10px 14px;border-radius:10px;margin-bottom:14px;font-size:13px}
+.wa{position:fixed;right:16px;bottom:16px;background:var(--green);color:#fff;border-radius:99px;padding:14px 18px;font-weight:700;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:30}
+footer{background:var(--navy);color:#fff;padding:24px 16px;margin-top:30px;text-align:center}.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;z-index:99}
+.bell{position:relative}.dot{background:var(--red);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;margin-left:4px}
+@media(max-width:800px){.side{grid-template-columns:1fr}.menu{position:static;display:flex;flex-wrap:wrap}.row{grid-template-columns:1fr}}
+</style></head><body>
+<div id="app"></div><div id="modal" class="modal"><div class="box" id="mbox"></div></div>
+<script>
+const KEY='rence_model_v1';
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const H=s=>{let x=5381;for(const c of String(s))x=((x*33)^c.charCodeAt(0))>>>0;return 'h'+x};
+const uid=p=>p+Math.random().toString(36).slice(2,9);
+const now=()=>new Date().toISOString();
+const kes=n=>n==null||n===''?'Price on request':'KES '+Number(n).toLocaleString('en-KE');
+const digits=s=>String(s||'').replace(/\D/g,'');
+const norm=s=>{let d=digits(s);return d.length>=9?d.slice(-9):String(s||'').trim().toLowerCase()};
+function seed(){return{
+ settings:{company:'Rence Homes Limited',tagline:'Real Estate Redefined.',phone:'0700 288825',wa:'254700288825',email:'rencehomeslimited@gmail.com',address:'Philadelphia House, 4th Floor, Nairobi',hours:'Mon-Fri 8:00-5:00, Sat 8:00-1:00, Sun closed'},
+ users:[{id:'u_admin',name:'Administrator',email:'rencehomeslimited@gmail.com',phone:'0700288825',role:'Admin',kind:'',pw:H('rencehomeltd4'),active:true,must:true}],
+ listings:[
+  {id:'l1',title:'Oltepesi Plots, Tinga Town',area:'Oltepesi, Tinga Town',size:'50 x 100',price:null,terms:'Price to be confirmed by admin.',desc:'50/100 plots with water, power and title deeds.',features:'Water, Power, Title deeds',status:'Published',lat:'',lng:'',photos:[],agentId:'u_admin',created:now(),updated:now()},
+  {id:'l2',title:'Kitengela Phase 3',area:'Kitengela',size:'',price:350000,terms:'KES 300,000 cash, or KES 65,000 deposit plus 6 monthly instalments.',desc:'Freehold title and beacons.',features:'Freehold title, Beacons',status:'Published',lat:'',lng:'',photos:[],agentId:'u_admin',created:now(),updated:now()},
+  {id:'l3',title:'Kiserian Plots',area:'Kiserian, 23 km off Magadi Road',size:'50 x 100',price:150000,terms:'Confirm payment plan with agent.',desc:'50/100 plots with title, water and power.',features:'Title, Water, Power',status:'Published',lat:'',lng:'',photos:[],agentId:'u_admin',created:now(),updated:now()}],
+ clients:[],enquiries:[],bookings:[],payments:[],notes:[],audit:[]}}
+let db=JSON.parse(localStorage.getItem(KEY)||'null')||seed();
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+let me=()=>db.users.find(u=>u.id===sessionStorage.getItem('uid')&&u.active);
+const isAdmin=()=>me()&&me().role==='Admin';
+const U=id=>db.users.find(u=>u.id===id);
+const uname=id=>U(id)?U(id).name:'Unassigned';
+function notify(to,text){db.notes.unshift({id:uid('n'),to,text,t:now(),read:false})}
+function log(text){db.audit.unshift({t:now(),by:me()?me().name:'Visitor',text});db.audit=db.audit.slice(0,300)}
+function mine(list,f='ownerId'){return isAdmin()?list:list.filter(x=>x[f]===me().id)}
+function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
+function mapUrl(l){return l.lat!==''&&l.lat!=null&&l.lng!==''?`https://www.google.com/maps?q=${l.lat},${l.lng}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.area||l.title)}`}
+function wa(msg,num){return `https://wa.me/${digits(num||db.settings.wa)}?text=${encodeURIComponent(msg)}`}
+function route(){return location.hash.replace(/^#\/?/,'').split('/')}
+function go(h){location.hash=h}
+window.onhashchange=render;
+function openM(html){document.getElementById('mbox').innerHTML=html;document.getElementById('modal').classList.add('on')}
+function closeM(){document.getElementById('modal').classList.remove('on')}
+
+function head(){const s=db.settings,u=me(),r=route()[0];
+ const a=(h,t)=>`<a href="#/${h}" class="${r===h?'on':''}">${t}</a>`;
+ return `<header class="top"><div class="bar"><a class="logo" href="#/"><span class="badge">RH</span><span>RENCE HOMES<br><small style="font-weight:500;letter-spacing:0">${esc(s.tagline)}</small></span></a>
+ <nav>${a('','Home')}${a('land','Land')}${a('about','About')}${a('contact','Contact')}${u?a('d','Dashboard'):a('login','Staff login')}</nav></div></header>`}
+function foot(){const s=db.settings;return `<a class="wa" href="${wa('Hello Rence Homes, I would like to enquire.')}" target="_blank" rel="noopener">WhatsApp us</a>
+<footer><b>${esc(s.company)}</b><br>${esc(s.address)} | ${esc(s.phone)} | ${esc(s.email)}<br><span class="mut" style="color:#cfe">${esc(s.hours)}</span></footer>`}
+
+function card(l){const p=l.photos[0];return `<div class="card"><div class="ph" style="${p?`background-image:url(${p})`:''}">${p?'':'Photo coming soon'}</div><div class="pad">
+ <span class="pill ${l.status.split(' ')[0]}">${esc(l.status)}</span><h3 style="margin-top:8px">${esc(l.title)}</h3><div class="mut">${esc(l.area)} ${l.size?'| '+esc(l.size):''}</div>
+ <div class="price" style="margin:8px 0">${kes(l.price)}</div><a class="btn" href="#/l/${l.id}">View details</a> <a class="btn g" target="_blank" rel="noopener" href="${wa(`Hello Rence Homes, I am interested in "${l.title}".`)}">WhatsApp</a></div></div>`}
+function pubList(){return db.listings.filter(l=>['Published','Reserved','Sold'].includes(l.status))}
+
+function pHome(){return `<div class="wrap"><div class="warn">Presentation model: content is stored in this browser. Production version uses a shared server database.</div>
+ <div class="hero"><h1>Matching Value With Your Needs</h1><p>Land sales, commercial property management and consultancy across Nairobi and its surroundings.</p><a class="btn g" href="#/land">Browse land</a> <a class="btn o" href="#/contact">Contact us</a></div>
+ <h2>Featured land</h2><div class="grid">${pubList().slice(0,6).map(card).join('')||'<p>No listings yet.</p>'}</div></div>`}
+function pLand(){return `<div class="wrap"><h1>Land</h1><div class="grid">${pubList().map(card).join('')||'<p>No listings published yet.</p>'}</div></div>`}
+function pDetail(id){const l=db.listings.find(x=>x.id===id);if(!l)return '<div class="wrap">Not found</div>';const link=location.href.split('#')[0]+'#/l/'+l.id;
+ return `<div class="wrap"><a href="#/land">Back to land</a><div class="card" style="margin-top:10px"><div class="pad"><span class="pill ${l.status.split(' ')[0]}">${esc(l.status)}</span><h1 style="margin-top:8px">${esc(l.title)}</h1>
+ <div class="thumbs">${l.photos.map(p=>`<img src="${p}" style="width:200px;height:140px" alt="">`).join('')||'<span class="mut">Photos coming soon</span>'}</div>
+ <p class="price">${kes(l.price)}</p><p><b>Location:</b> ${esc(l.area)} ${l.size?`<br><b>Size:</b> ${esc(l.size)}`:''}</p><p>${esc(l.desc)}</p><p><b>Features:</b> ${esc(l.features)}</p><p><b>Payment terms:</b> ${esc(l.terms)}</p>
+ <p><a class="btn o" target="_blank" rel="noopener" href="${mapUrl(l)}">Open exact location</a> <button class="btn o" onclick="copy('${esc(link)}')">Copy link</button>
+ <a class="btn g" target="_blank" rel="noopener" href="${wa(`Hello Rence Homes, I am interested in "${l.title}". ${link}`)}">Enquire on WhatsApp</a></p>
+ <hr><h3>Send an enquiry</h3><form onsubmit="return enquire(event,'${l.id}')"><div class="row"><div><label>Name</label><input name="n" required></div><div><label>Phone</label><input name="p" required></div></div><label>Message</label><textarea name="m"></textarea><p><button class="btn">Send enquiry</button></p></form></div></div></div>`}
+function pAbout(){return `<div class="wrap"><h1>Discover Who We Are</h1><div class="card pad"><p>Rence Homes Limited, registered 3 Nov 2022, sells land and offers commercial property management and consultancy. CEO: Wangari Maina.</p><p class="mut">Vision, mission, values, testimonials and projects (Oltepesi, Kitengela Phase 3, Kiserian) to be finalised from the website copy.</p></div></div>`}
+function pContact(){const s=db.settings;return `<div class="wrap"><h1>Contact</h1><div class="card pad"><p><b>${esc(s.address)}</b><br>${esc(s.phone)}<br>${esc(s.email)}<br>${esc(s.hours)}</p><a class="btn g" target="_blank" rel="noopener" href="${wa('Hello Rence Homes')}">Chat on WhatsApp</a></div></div>`}
+function copy(t){navigator.clipboard?navigator.clipboard.writeText(t).then(()=>toast('Link copied')):prompt('Copy link',t)}
+function enquire(e,id){e.preventDefault();const f=e.target,l=db.listings.find(x=>x.id===id);
+ const q={id:uid('q'),n:f.n.value,p:f.p.value,m:f.m.value,listingId:id,ownerId:l.agentId||'u_admin',status:'New',created:now()};
+ db.enquiries.unshift(q);notify(q.ownerId,`New enquiry from ${q.n} on ${l.title}`);if(q.ownerId!=='u_admin')notify('u_admin',`New enquiry (${uname(q.ownerId)}): ${q.n} on ${l.title}`);save();
+ toast('Enquiry sent. Opening WhatsApp');window.open(wa(`Hello Rence Homes, I am ${q.n} (${q.p}). I am interested in "${l.title}". ${q.m}`),'_blank');f.reset();return false}
+
+function pLogin(){return `<div class="wrap" style="max-width:420px"><div class="card pad"><h2>Staff login</h2><form onsubmit="return login(event)"><label>Phone or email</label><input name="u" required autocomplete="username"><label>Password</label><input name="p" type="password" required autocomplete="current-password"><p><button class="btn">Log in</button></p></form><p class="mut">Admin: use the company phone number on the website. Agents are created by the Admin.</p></div></div>`}
+function login(e){e.preventDefault();const f=e.target,k=norm(f.u.value);
+ const u=db.users.find(x=>x.active&&(norm(x.phone)===k||norm(x.email)===k)&&x.pw===H(f.p.value));
+ if(!u){toast('Wrong details or account disabled');return false}sessionStorage.setItem('uid',u.id);log('Logged in');save();go('d/overview');return false}
+function logout(){sessionStorage.removeItem('uid');go('')}
+
+const SECTIONS=[['overview','Overview'],['listings','Listings'],['approvals','Approvals',1],['enquiries','Enquiries'],['clients','Clients'],['bookings','Reservations'],['payments','Payments'],['team','Team',1],['reports','Reports'],['alerts','Notifications'],['settings','Settings']];
+function myNotes(){return db.notes.filter(n=>n.to===me().id)}
+function dash(sec){const u=me();if(!u)return pLogin();
+ const unread=myNotes().filter(n=>!n.read).length;
+ const items=SECTIONS.filter(s=>!s[2]||isAdmin()).map(s=>`<a href="#/d/${s[0]}" class="${sec===s[0]?'on':''}"><span>${s[1]}</span>${s[0]==='alerts'&&unread?`<span class="dot">${unread}</span>`:''}</a>`).join('');
+ let body='';const f={overview:vOverview,listings:vListings,approvals:vApprovals,enquiries:vEnq,clients:vClients,bookings:vBook,payments:vPay,team:vTeam,reports:vReports,alerts:vAlerts,settings:vSettings}[sec]||vOverview;
+ if((sec==='team'||sec==='approvals')&&!isAdmin())body='<p>Admin only.</p>';else body=f();
+ return `<div class="wrap"><p class="mut">Signed in: <b>${esc(u.name)}</b> (${u.role}${u.kind?', '+u.kind:''}) <button class="btn o s" onclick="logout()">Log out</button></p><div class="side"><div class="menu">${items}</div><div>${body}</div></div></div>`}
+const tbl=(h,rows)=>`<div class="scroll"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.join('')||`<tr><td colspan="${h.length}" class="mut">Nothing here yet.</td></tr>`}</table></div>`;
+function vOverview(){const L=isAdmin()?db.listings:db.listings.filter(l=>l.agentId===me().id),E=mine(db.enquiries),C=mine(db.clients),B=mine(db.bookings),P=mine(db.payments);
+ const pend=db.listings.filter(l=>l.status==='Pending approval').length;const miss=L.filter(l=>!l.photos.length||l.lat==='').length;
+ return `<h2>Overview</h2><div class="kpi"><div><b>${L.length}</b>Listings</div><div><b>${E.filter(e=>e.status==='New').length}</b>New enquiries</div><div><b>${C.length}</b>Clients</div><div><b>${B.length}</b>Reservations</div><div><b>${kes(P.reduce((a,p)=>a+Number(p.amount),0))}</b>Collected</div>${isAdmin()?`<div><b>${pend}</b>Awaiting approval</div>`:''}</div>
+ ${miss?`<div class="warn">${miss} listing(s) are missing a photo or a location pin.</div>`:''}
+ ${isAdmin()?`<h3>Recent activity</h3>`+tbl(['When','Who','What'],db.audit.slice(0,12).map(a=>`<tr><td>${new Date(a.t).toLocaleString()}</td><td>${esc(a.by)}</td><td>${esc(a.text)}</td></tr>`)):''}`}
+
+function vListings(){const L=isAdmin()?db.listings:db.listings.filter(l=>l.agentId===me().id);
+ return `<h2>Listings <button class="btn g s" onclick="listingForm()">Add listing</button></h2>`+tbl(['Title','Price','Status','Agent','Photos','Pin','Actions'],L.map(l=>`<tr><td><b>${esc(l.title)}</b><br><span class="mut">${esc(l.area)}</span></td><td>${kes(l.price)}</td><td><span class="pill ${l.status.split(' ')[0]}">${esc(l.status)}</span></td><td>${esc(uname(l.agentId))}</td><td>${l.photos.length}</td><td>${l.lat!==''?'Yes':'<b style="color:#B3261E">Missing</b>'}</td>
+ <td><button class="btn o s" onclick="listingForm('${l.id}')">Edit</button> <a class="btn o s" target="_blank" rel="noopener" href="${mapUrl(l)}">Map</a> <button class="btn o s" onclick="copy('${esc(location.href.split('#')[0])}#/l/${l.id}')">Link</button> <a class="btn g s" target="_blank" rel="noopener" href="${wa(`${l.title}\nLocation: ${mapUrl(l)}`,'')}">Share</a></td></tr>`))}
+let draftPhotos=[];
+function listingForm(id){const l=id?db.listings.find(x=>x.id===id):{title:'',area:'',size:'',price:'',terms:'',desc:'',features:'',status:'Draft',lat:'',lng:'',photos:[]};
+ if(id&&!isAdmin()&&l.agentId!==me().id)return toast('Not your listing');draftPhotos=[...l.photos];
+ const st=isAdmin()?['Draft','Pending approval','Published','Reserved','Sold','Archived']:['Draft','Pending approval'];
+ openM(`<h2>${id?'Edit':'Add'} listing</h2><form onsubmit="return saveListing(event,'${id||''}')"><label>Title</label><input name="title" required value="${esc(l.title)}">
+ <div class="row"><div><label>Location / area</label><input name="area" required value="${esc(l.area)}"></div><div><label>Plot size</label><input name="size" value="${esc(l.size)}" placeholder="50 x 100"></div></div>
+ <div class="row"><div><label>Price (KES, blank = on request)</label><input name="price" type="number" min="0" value="${l.price==null?'':l.price}"></div><div><label>Status</label><select name="status">${st.map(s=>`<option ${s===l.status?'selected':''}>${s}</option>`).join('')}</select></div></div>
+ <label>Payment terms</label><textarea name="terms">${esc(l.terms)}</textarea><label>Description</label><textarea name="desc">${esc(l.desc)}</textarea><label>Features (comma separated)</label><input name="features" value="${esc(l.features)}">
+ <label>Location pin</label><div class="row"><input name="lat" placeholder="Latitude" value="${l.lat}"><input name="lng" placeholder="Longitude" value="${l.lng}"></div>
+ <input id="gm" placeholder="Paste Google Maps link here" oninput="parseMap(this.value)" style="margin-top:6px"><p><button type="button" class="btn o s" onclick="geo()">Use my current location</button></p>
+ <label>Photos (JPG, PNG, WebP up to 5 MB)</label><input type="file" accept="image/*" multiple onchange="addPhotos(this.files)"><div class="thumbs" id="th"></div>
+ <p><button class="btn g">Save</button> <button type="button" class="btn o" onclick="closeM()">Cancel</button></p></form>`);drawThumbs()}
+function drawThumbs(){const t=document.getElementById('th');if(t)t.innerHTML=draftPhotos.map((p,i)=>`<div><img src="${p}" alt=""><button type="button" onclick="draftPhotos.splice(${i},1);drawThumbs()">x</button></div>`).join('')}
+function addPhotos(files){[...files].forEach(f=>{if(f.size>5*1024*1024)return toast(f.name+' is over 5 MB');const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);draftPhotos.push(c.toDataURL('image/jpeg',.7));drawThumbs()};im.src=r.result};r.readAsDataURL(f)})}
+function parseMap(v){let m=v.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||v.match(/[?&](?:q|ll|query)=(-?\d+\.\d+),(-?\d+\.\d+)/)||v.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||v.match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/);
+ if(m){const f=document.querySelector('#mbox form');f.lat.value=m[1];f.lng.value=m[2];toast('Pin captured')}}
+function geo(){navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{const f=document.querySelector('#mbox form');f.lat.value=p.coords.latitude.toFixed(6);f.lng.value=p.coords.longitude.toFixed(6);toast('Pin set to your location')},()=>toast('Location blocked')):toast('Not supported')}
+function saveListing(e,id){e.preventDefault();const f=e.target;let l=id?db.listings.find(x=>x.id===id):null;const old=l?l.price:null;
+ const d={title:f.title.value,area:f.area.value,size:f.size.value,price:f.price.value===''?null:Number(f.price.value),terms:f.terms.value,desc:f.desc.value,features:f.features.value,status:f.status.value,lat:f.lat.value.trim(),lng:f.lng.value.trim(),photos:draftPhotos,updated:now()};
+ if(!isAdmin()&&!['Draft','Pending approval'].includes(d.status))d.status='Pending approval';
+ if(l)Object.assign(l,d);else{l={id:uid('l'),agentId:me().id,created:now(),...d};db.listings.unshift(l)}
+ if(!isAdmin()){if(l.status==='Pending approval')notify('u_admin',`${me().name} submitted "${l.title}" for approval`);else notify('u_admin',`${me().name} saved "${l.title}" as draft`);
+  if(id&&old!==d.price)notify('u_admin',`${me().name} changed price of "${l.title}": ${kes(old)} to ${kes(d.price)}`)}
+ log(`${id?'Edited':'Added'} listing "${l.title}"${id&&old!==d.price?` (price ${kes(old)} to ${kes(d.price)})`:''}`);save();closeM();render();toast('Saved');return false}
+function vApprovals(){const L=db.listings.filter(l=>l.status==='Pending approval');return `<h2>Awaiting approval</h2>`+tbl(['Listing','Agent','Price','Photos','Pin','Decision'],L.map(l=>`<tr><td>${esc(l.title)}</td><td>${esc(uname(l.agentId))}</td><td>${kes(l.price)}</td><td>${l.photos.length}</td><td>${l.lat!==''?'Yes':'No'}</td><td><button class="btn g s" onclick="decide('${l.id}','Published')">Publish</button> <button class="btn r s" onclick="decide('${l.id}','Draft')">Send back</button></td></tr>`))}
+function decide(id,s){const l=db.listings.find(x=>x.id===id);l.status=s;notify(l.agentId,`Admin ${s==='Published'?'published':'returned'} "${l.title}"`);log(`${s} "${l.title}"`);save();render()}
+
+function agentOpts(sel){return db.users.filter(u=>u.active).map(u=>`<option value="${u.id}" ${u.id===sel?'selected':''}>${esc(u.name)}</option>`).join('')}
+function vEnq(){const E=mine(db.enquiries);return `<h2>Enquiries</h2>`+tbl(['When','Name','Phone','Listing','Message','Status','Owner','Actions'],E.map(q=>`<tr><td>${new Date(q.created).toLocaleDateString()}</td><td>${esc(q.n)}</td><td>${esc(q.p)}</td><td>${esc((db.listings.find(l=>l.id===q.listingId)||{}).title)}</td><td>${esc(q.m)}</td>
+ <td><select onchange="setEnq('${q.id}',this.value)">${['New','Contacted','Viewing','Negotiating','Won','Lost'].map(s=>`<option ${s===q.status?'selected':''}>${s}</option>`).join('')}</select></td><td>${isAdmin()?`<select onchange="assignEnq('${q.id}',this.value)">${agentOpts(q.ownerId)}</select>`:esc(uname(q.ownerId))}</td>
+ <td><a class="btn g s" target="_blank" rel="noopener" href="${wa(`Hello ${q.n}, thank you for your interest in Rence Homes.`,q.p.replace(/^0/,'254'))}">Reply</a> <button class="btn o s" onclick="toClient('${q.id}')">Make client</button></td></tr>`))}
+function setEnq(id,s){db.enquiries.find(q=>q.id===id).status=s;save()}
+function assignEnq(id,u){const q=db.enquiries.find(x=>x.id===id);q.ownerId=u;notify(u,`Enquiry from ${q.n} assigned to you`);log(`Assigned enquiry ${q.n} to ${uname(u)}`);save();render()}
+function toClient(id){const q=db.enquiries.find(x=>x.id===id);db.clients.unshift({id:uid('c'),name:q.n,phone:q.p,email:'',notes:q.m,ownerId:q.ownerId,created:now()});log(`Client created: ${q.n}`);save();toast('Client added');go('d/clients')}
+function vClients(){const C=mine(db.clients);return `<h2>Clients <button class="btn g s" onclick="clientForm()">Add client</button></h2>${isAdmin()?'':'<p class="mut">You only see your own clients.</p>'}`+tbl(['Name','Phone','Email','Notes',isAdmin()?'Agent':'' ,'Actions'].filter(Boolean),C.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td><td>${esc(c.notes)}</td>${isAdmin()?`<td>${esc(uname(c.ownerId))}</td>`:''}<td><a class="btn g s" target="_blank" rel="noopener" href="${wa('Hello '+c.name+', this is Rence Homes.',c.phone.replace(/^0/,'254'))}">WhatsApp</a> <button class="btn o s" onclick="clientForm('${c.id}')">Edit</button></td></tr>`))}
+function clientForm(id){const c=id?db.clients.find(x=>x.id===id):{name:'',phone:'',email:'',notes:'',ownerId:me().id};
+ openM(`<h2>${id?'Edit':'Add'} client</h2><form onsubmit="return saveClient(event,'${id||''}')"><label>Name</label><input name="name" required value="${esc(c.name)}"><div class="row"><div><label>Phone</label><input name="phone" required value="${esc(c.phone)}"></div><div><label>Email</label><input name="email" value="${esc(c.email)}"></div></div><label>Notes</label><textarea name="notes">${esc(c.notes)}</textarea>${isAdmin()?`<label>Agent</label><select name="owner">${agentOpts(c.ownerId)}</select>`:''}<p><button class="btn g">Save</button> <button type="button" class="btn o" onclick="closeM()">Cancel</button></p></form>`)}
+function saveClient(e,id){e.preventDefault();const f=e.target,d={name:f.name.value,phone:f.phone.value,email:f.email.value,notes:f.notes.value};
+ if(id)Object.assign(db.clients.find(x=>x.id===id),d,isAdmin()?{ownerId:f.owner.value}:{});else db.clients.unshift({id:uid('c'),...d,ownerId:isAdmin()?f.owner.value:me().id,created:now()});
+ if(!isAdmin())notify('u_admin',`${me().name} ${id?'updated':'added'} client ${d.name}`);log(`Client ${d.name} saved`);save();closeM();render();return false}
+
+function vBook(){const B=mine(db.bookings);const paid=b=>db.payments.filter(p=>p.bookingId===b.id).reduce((a,p)=>a+Number(p.amount),0);
+ return `<h2>Reservations <button class="btn g s" onclick="bookForm()">New reservation</button></h2>`+tbl(['Ref','Client','Plot','Total','Paid','Balance','Plan','Status'],B.map(b=>`<tr><td>${b.ref}</td><td>${esc((db.clients.find(c=>c.id===b.clientId)||{}).name)}</td><td>${esc((db.listings.find(l=>l.id===b.listingId)||{}).title)}</td><td>${kes(b.total)}</td><td>${kes(paid(b))}</td><td>${kes(b.total-paid(b))}</td><td>${esc(b.plan)}</td><td><select onchange="setBook('${b.id}',this.value)">${['Reserved','Active','Completed','Cancelled'].map(s=>`<option ${s===b.status?'selected':''}>${s}</option>`).join('')}</select></td></tr>`))}
+function setBook(id,s){db.bookings.find(b=>b.id===id).status=s;save()}
+function bookForm(){const C=mine(db.clients),L=db.listings.filter(l=>l.status!=='Archived');if(!C.length)return toast('Add a client first');
+ openM(`<h2>New reservation</h2><form onsubmit="return saveBook(event)"><label>Client</label><select name="c">${C.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><label>Plot / project</label><select name="l">${L.map(l=>`<option value="${l.id}">${esc(l.title)}</option>`).join('')}</select>
+ <div class="row"><div><label>Agreed total (KES)</label><input name="t" type="number" required></div><div><label>Payment plan</label><select name="plan"><option>Cash</option><option>Deposit + 6 monthly instalments</option><option>Other</option></select></div></div><p><button class="btn g">Save</button> <button type="button" class="btn o" onclick="closeM()">Cancel</button></p></form>`)}
+function saveBook(e){e.preventDefault();const f=e.target,l=db.listings.find(x=>x.id===f.l.value);
+ if(db.bookings.some(b=>b.listingId===l.id&&['Reserved','Active'].includes(b.status)&&b.single)){toast('Already reserved');return false}
+ const b={id:uid('b'),ref:'RH-'+Date.now().toString(36).toUpperCase(),clientId:f.c.value,listingId:l.id,total:Number(f.t.value),plan:f.plan.value,status:'Reserved',ownerId:me().id,created:now()};
+ db.bookings.unshift(b);notify('u_admin',`${me().name} created reservation ${b.ref} on ${l.title}`);log(`Reservation ${b.ref}`);save();closeM();render();return false}
+function vPay(){const P=mine(db.payments);return `<h2>Payments <button class="btn g s" onclick="payForm()">Record payment</button></h2>`+tbl(['Date','Reservation','Amount','Method','Reference','By'],P.map(p=>`<tr><td>${new Date(p.t).toLocaleDateString()}</td><td>${esc((db.bookings.find(b=>b.id===p.bookingId)||{}).ref)}</td><td>${kes(p.amount)}</td><td>${esc(p.method)}</td><td>${esc(p.ref)}</td><td>${esc(uname(p.ownerId))}</td></tr>`))}
+function payForm(){const B=mine(db.bookings);if(!B.length)return toast('Create a reservation first');
+ openM(`<h2>Record payment</h2><form onsubmit="return savePay(event)"><label>Reservation</label><select name="b">${B.map(b=>`<option value="${b.id}">${b.ref}</option>`).join('')}</select><div class="row"><div><label>Amount (KES)</label><input name="a" type="number" min="1" required></div><div><label>Method</label><select name="m"><option>M-Pesa</option><option>Bank transfer</option><option>Cash</option><option>Cheque</option></select></div></div><label>Reference / receipt no.</label><input name="r"><p><button class="btn g">Save</button> <button type="button" class="btn o" onclick="closeM()">Cancel</button></p></form>`)}
+function savePay(e){e.preventDefault();const f=e.target;db.payments.unshift({id:uid('p'),bookingId:f.b.value,amount:Number(f.a.value),method:f.m.value,ref:f.r.value,ownerId:me().id,t:now()});
+ notify('u_admin',`${me().name} recorded ${kes(f.a.value)} (${f.m.value})`);log(`Payment ${kes(f.a.value)}`);save();closeM();render();return false}
+
+function vTeam(){return `<h2>Team <button class="btn g s" onclick="teamForm()">Add agent / staff</button></h2>`+tbl(['Name','Login','Role','Type','Active','Actions'],db.users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.phone)}<br><span class="mut">${esc(u.email)}</span></td><td>${u.role}</td><td>${u.kind||'-'}</td><td>${u.active?'Yes':'No'}</td><td>${u.id==='u_admin'?'':`<button class="btn o s" onclick="resetPw('${u.id}')">Reset password</button> <button class="btn o s" onclick="toggleU('${u.id}')">${u.active?'Disable':'Enable'}</button>`}</td></tr>`))}
+function teamForm(){openM(`<h2>Add agent / staff</h2><form onsubmit="return saveUser(event)"><label>Full name</label><input name="n" required><div class="row"><div><label>Phone (login)</label><input name="p" required></div><div><label>Email</label><input name="e"></div></div><div class="row"><div><label>Role</label><select name="r"><option>Agent</option><option>Staff</option></select></div><div><label>Type</label><select name="k"><option>Internal</option><option>Freelance</option></select></div></div><label>Create password</label><input name="pw" required minlength="6"><p class="mut">Agents and staff only ever see their own clients, enquiries and reservations.</p><p><button class="btn g">Create account</button> <button type="button" class="btn o" onclick="closeM()">Cancel</button></p></form>`)}
+function saveUser(e){e.preventDefault();const f=e.target;if(db.users.some(u=>norm(u.phone)===norm(f.p.value))){toast('Phone already in use');return false}
+ db.users.push({id:uid('u'),name:f.n.value,phone:f.p.value,email:f.e.value,role:f.r.value,kind:f.k.value,pw:H(f.pw.value),active:true});log(`Account created: ${f.n.value}`);save();closeM();render();toast('Account created');return false}
+function resetPw(id){const p=prompt('New password (min 6 characters)');if(p&&p.length>=6){U(id).pw=H(p);log('Password reset for '+U(id).name);save();toast('Password reset')}}
+function toggleU(id){U(id).active=!U(id).active;save();render()}
+
+function vReports(){const P=mine(db.payments),L=isAdmin()?db.listings:db.listings.filter(l=>l.agentId===me().id);
+ const byA=db.users.map(u=>({u,e:db.enquiries.filter(x=>x.ownerId===u.id).length,c:db.clients.filter(x=>x.ownerId===u.id).length,p:db.payments.filter(x=>x.ownerId===u.id).reduce((a,x)=>a+x.amount,0)}));
+ return `<h2>Reports</h2><div class="kpi"><div><b>${kes(P.reduce((a,p)=>a+p.amount,0))}</b>Total collected</div><div><b>${L.filter(l=>l.status==='Published').length}</b>Published</div><div><b>${L.filter(l=>l.status==='Sold').length}</b>Sold</div></div>
+ ${isAdmin()?`<h3>Agent performance</h3>`+tbl(['Agent','Enquiries','Clients','Collected'],byA.map(r=>`<tr><td>${esc(r.u.name)}</td><td>${r.e}</td><td>${r.c}</td><td>${kes(r.p)}</td></tr>`)):''}
+ <p><button class="btn o" onclick="csv('clients')">Download clients CSV</button> <button class="btn o" onclick="csv('payments')">Download payments CSV</button></p>`}
+function csv(k){const rows=mine(db[k]);if(!rows.length)return toast('No data');const cols=Object.keys(rows[0]);const t=[cols.join(',')].concat(rows.map(r=>cols.map(c=>'"'+String(r[c]??'').replace(/"/g,'""')+'"').join(','))).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=k+'.csv';a.click()}
+function vAlerts(){const N=myNotes();return `<h2>Notifications <button class="btn o s" onclick="readAll()">Mark all read</button></h2>`+tbl(['When','Message'],N.map(n=>`<tr style="${n.read?'':'font-weight:700'}"><td>${new Date(n.t).toLocaleString()}</td><td>${esc(n.text)}</td></tr>`))}
+function readAll(){myNotes().forEach(n=>n.read=true);save();render()}
+function vSettings(){const s=db.settings;return `<h2>Settings</h2><div class="card pad"><h3>Change my password</h3><form onsubmit="return chPw(event)"><div class="row"><input name="o" type="password" placeholder="Current password" required><input name="n" type="password" placeholder="New password (min 6)" minlength="6" required></div><p><button class="btn">Change password</button></p></form></div>
+ ${isAdmin()?`<div class="card pad" style="margin-top:14px"><h3>Company details</h3><form onsubmit="return saveSet(event)"><div class="row"><div><label>Phone</label><input name="phone" value="${esc(s.phone)}"></div><div><label>WhatsApp number (digits)</label><input name="wa" value="${esc(s.wa)}"></div></div><label>Email</label><input name="email" value="${esc(s.email)}"><label>Address</label><input name="address" value="${esc(s.address)}"><label>Opening hours</label><input name="hours" value="${esc(s.hours)}"><p><button class="btn g">Save</button></p></form>
+ <p><button class="btn o" onclick="backup()">Download backup</button> <button class="btn r" onclick="if(confirm('Reset all data to the starting state?')){localStorage.removeItem(KEY);sessionStorage.clear();location.reload()}">Reset model</button></p></div>`:''}`}
+function chPw(e){e.preventDefault();const f=e.target;if(me().pw!==H(f.o.value)){toast('Current password is wrong');return false}me().pw=H(f.n.value);me().must=false;save();f.reset();toast('Password changed');return false}
+function saveSet(e){e.preventDefault();const f=e.target;Object.assign(db.settings,{phone:f.phone.value,wa:digits(f.wa.value),email:f.email.value,address:f.address.value,hours:f.hours.value});log('Settings updated');save();toast('Saved');return false}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='rence-backup.json';a.click()}
+
+function render(){const r=route(),p=r[0];let b;
+ if(p==='land')b=pLand();else if(p==='l')b=pDetail(r[1]);else if(p==='about')b=pAbout();else if(p==='contact')b=pContact();else if(p==='login')b=pLogin();else if(p==='d'){b=dash(r[1]||'overview');if(me()&&me().must&&!window._warned){window._warned=1;setTimeout(()=>toast('Please change the starting password in Settings'),400)}}else b=pHome();
+ document.getElementById('app').innerHTML=head()+b+foot();window.scrollTo(0,0)}
+render();
+</script></body></html>
