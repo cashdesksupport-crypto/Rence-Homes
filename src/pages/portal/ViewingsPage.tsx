@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarPlus, Trash2, Pencil, CalendarCheck, MessageCircle, Phone } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { Viewing } from '../../lib/types';
@@ -14,11 +15,24 @@ import { ConfirmDialog, DataTable, ViewingForm } from '../../components/portal/s
 export default function ViewingsPage() {
   const { role } = useAuth();
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data, loading, error, reload } = useFetch<Viewing[]>('/viewings');
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Viewing | null>(null);
   const [toDelete, setToDelete] = useState<Viewing | null>(null);
   const [filter, setFilter] = useState('upcoming');
+
+  const wantsNew = searchParams.get('new') === '1' && can(role, 'write');
+  const modalOpen = addOpen || wantsNew;
+  const closeModal = () => {
+    setAddOpen(false);
+    setEditing(null);
+    if (searchParams.has('new')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('new');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const rows = useMemo(() => {
     const today = todayISO();
@@ -67,9 +81,11 @@ export default function ViewingsPage() {
                 <Td><span className="block font-semibold text-ink">{fmtDate(v.date)}</span><span className="tabular text-xs text-ink-muted">{v.time}</span></Td>
                 <Td>
                   <span className="block font-semibold text-ink">{v.client_name}</span>
-                  <span className="flex gap-2 text-xs text-ink-muted">
-                    <a href={waLink('', `Hello ${v.client_name?.split(' ')[0] ?? ''}, your viewing for "${v.listing_title}" is confirmed for ${fmtDate(v.date)} at ${v.time}.`)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-brand-green hover:underline"><MessageCircle className="h-3.5 w-3.5" /> Confirm on WhatsApp</a>
-                  </span>
+                  {can(role, 'write') && (
+                    <span className="flex gap-2 text-xs text-ink-muted">
+                      <a href={waLink('', `Hello ${v.client_name?.split(' ')[0] ?? ''}, your viewing for "${v.listing_title}" is confirmed for ${fmtDate(v.date)} at ${v.time}.`)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-brand-green hover:underline"><MessageCircle className="h-3.5 w-3.5" /> Confirm on WhatsApp</a>
+                    </span>
+                  )}
                 </Td>
                 <Td className="max-w-[220px] truncate">{v.listing_title}</Td>
                 <Td>{v.agent_name ?? '—'}</Td>
@@ -93,7 +109,7 @@ export default function ViewingsPage() {
           </tbody>
         </DataTable>
       )}
-      <ViewingForm open={addOpen} onClose={() => setAddOpen(false)} onSaved={() => reload()} initial={editing} />
+      <ViewingForm open={modalOpen} onClose={closeModal} onSaved={() => reload()} initial={wantsNew ? null : editing} />
       <ConfirmDialog open={!!toDelete} onClose={() => setToDelete(null)} onConfirm={remove} title="Delete this viewing?" message={<>The viewing for <strong className="text-ink">{toDelete?.client_name}</strong> on {fmtDate(toDelete?.date)} will be removed.</>} confirmLabel="Delete viewing" />
       <Phone className="hidden" />
     </>

@@ -579,8 +579,8 @@ export function listingFields(body, type, { forPublish = false } = {}) {
   out.map_link = text(out.map_link, 'Map link', { max: 500 });
   out.access_note = text(out.access_note, 'Access note', { max: 300 });
 
-  const lat = out.lat === '' || out.lat === undefined ? null : Number(out.lat);
-  const lng = out.lng === '' || out.lng === undefined ? null : Number(out.lng);
+  const lat = out.lat === '' || out.lat === undefined || out.lat === null ? null : Number(out.lat);
+  const lng = out.lng === '' || out.lng === undefined || out.lng === null ? null : Number(out.lng);
   if ((lat === null) !== (lng === null)) throw badRequest('Provide both latitude and longitude, or leave both empty.');
   if (lat !== null) {
     if (!Number.isFinite(lat) || lat < -90 || lat > 90) throw badRequest('Latitude must be between -90 and 90.');

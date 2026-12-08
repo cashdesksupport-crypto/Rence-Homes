@@ -13,14 +13,39 @@ export interface LocalSession {
 type AuthListener = (event: string, session: LocalSession | null) => void;
 const listeners = new Set<AuthListener>();
 
-// Hold active bearer token in memory (never localStorage/sessionStorage);
-// HttpOnly server cookie restores it cleanly across page reloads.
-let memorySession: LocalSession | null = null;
+const SESSION_STORAGE_KEY = 'rence_portal_session';
+
+function readStoredSession(): LocalSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LocalSession | null;
+    return parsed?.access_token ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSession(session: LocalSession | null) {
+  try {
+    if (session?.access_token) {
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    } else {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+let memorySession: LocalSession | null = readStoredSession();
 let sessionChecked = false;
 
-function setMemorySession(session: LocalSession | null) {
+function setMemorySession(session: LocalSession | null, notify = true) {
   memorySession = session;
   sessionChecked = true;
+  writeStoredSession(session);
+  if (!notify) return;
   for (const cb of listeners) {
     try {
       cb(session ? 'SIGNED_IN' : 'SIGNED_OUT', session);
@@ -98,13 +123,24 @@ export async function confirmPasswordReset(email: string, code: string, newPassw
 
 const localAuth = {
   async getSession() {
-    if (memorySession || sessionChecked) {
+    if (memorySession) {
+      sessionChecked = true;
       return { data: { session: memorySession }, error: null };
+    }
+    const cached = readStoredSession();
+    if (cached) {
+      memorySession = cached;
+      sessionChecked = true;
+      return { data: { session: cached }, error: null };
+    }
+    if (sessionChecked) {
+      return { data: { session: null }, error: null };
     }
     try {
       const res = await fetch('/api/auth/session');
       const payload = await res.json().catch(() => ({ session: null }));
       memorySession = payload?.session?.access_token ? (payload.session as LocalSession) : null;
+      writeStoredSession(memorySession);
     } catch {
       memorySession = null;
     }

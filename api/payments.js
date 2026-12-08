@@ -77,6 +77,56 @@ export default withHandler(async (req, res) => {
     return res.status(201).json((await enrichPayments([data]))[0]);
   }
 
+  if (req.method === 'PUT') {
+    const ctx = await authenticate(req);
+    requireRoles(ctx, ['admin', 'manager', 'accountant', 'agent'], 'Your role cannot update payments.');
+    const body = req.body || {};
+    const id = Number(body.id);
+    const { data: existing, error } = await supabase.from('payments').select('*').eq('id', id).maybeSingle();
+    if (error) throw error;
+    if (!existing) throw notFound('That payment no longer exists.');
+
+    const { data: reservation } = await supabase.from('reservations').select('*').eq('id', existing.reservation_id).maybeSingle();
+    if (!reservation) throw notFound('The reservation linked to this payment no longer exists.');
+    assertOwns(ctx, reservation, 'reservation');
+
+    const patch = {};
+    if (body.status !== undefined && body.status !== existing.status) {
+      if (ctx.role === 'agent') {
+        throw badRequest('Only an Administrator, Manager or Accountant can change payment confirmation status.');
+      }
+      if (!['received', 'pending'].includes(body.status)) throw badRequest('Choose a valid payment status.');
+      if (body.status === 'received' && existing.status !== 'received') {
+        const { data: receivedRows } = await supabase
+          .from('payments')
+          .select('amount')
+          .eq('reservation_id', existing.reservation_id)
+          .eq('status', 'received');
+        const alreadyPaid = (receivedRows || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+        const total = Number(reservation.total || 0);
+        if (alreadyPaid + Number(existing.amount || 0) > total + 0.5) {
+          throw badRequest(
+            `Confirming ${fmtMoney(existing.amount)} would exceed the agreed total of ${fmtMoney(total)}. Current balance is ${fmtMoney(Math.max(0, total - alreadyPaid))}.`,
+          );
+        }
+      }
+      patch.status = body.status;
+    }
+    if (body.reference !== undefined) patch.reference = text(body.reference, 'Reference', { max: 80 });
+    if (body.notes !== undefined) patch.notes = text(body.notes, 'Notes', { max: 1000 });
+    if (!Object.keys(patch).length) throw badRequest('Nothing to update.');
+
+    const { data: updated, error: updateError } = await supabase.from('payments').update(patch).eq('id', id).select('*').single();
+    if (updateError) throw updateError;
+    await logAudit(ctx, patch.status === 'received' ? 'payment.confirmed' : 'payment.updated', 'payments', id, {
+      reservation_id: existing.reservation_id,
+      amount: existing.amount,
+      ...patch,
+    });
+    await syncReservationAndListingState(existing.reservation_id, ctx);
+    return (await enrichPayments([updated]))[0];
+  }
+
   if (req.method === 'DELETE') {
     const ctx = await authenticate(req);
     requireRoles(ctx, ['admin', 'manager', 'accountant'], 'Only an Administrator, Manager or Accountant can delete payments.');

@@ -148,7 +148,7 @@ export default withHandler(async (req, res) => {
         pid: process.pid,
         uptimeSeconds: Math.round(process.uptime()),
         port: Number(process.env.PORT || 3000),
-        environment: process.env.K_SERVICE ? 'Cloud Run Production' : process.env.NODE_ENV === 'production' ? 'Production' : 'Development',
+        environment: process.env.NODE_ENV === 'production' ? 'Cloud Run Production' : 'Development',
         rssMb: Math.round(mem.rss / 1048576),
         heapUsedMb: Math.round(mem.heapUsed / 1048576),
         heapTotalMb: Math.round(mem.heapTotal / 1048576),

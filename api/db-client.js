@@ -31,12 +31,25 @@ function createSeedData() {
         auth_user_id: 'auth-admin-1',
         name: 'Charles (Dev & Maintenance)',
         email: 'charlescanva555@gmail.com',
+        secondary_email: 'cashdesksupport@gmail.com',
         phone: '0111228077',
         role: 'dev',
         status: 'active',
         can_view_all_clients: true,
         is_sample: false,
         created_at: '2026-01-10T08:00:00.000Z',
+      },
+      {
+        id: 8,
+        auth_user_id: 'auth-company-admin-8',
+        name: 'Rence Homes Limited (Admin)',
+        email: 'rencehomeslimited@gmail.com',
+        phone: '0700 288825',
+        role: 'admin',
+        status: 'active',
+        can_view_all_clients: true,
+        is_sample: false,
+        created_at: '2026-01-11T08:00:00.000Z',
       },
       {
         id: 2,
@@ -712,6 +725,7 @@ const DB_FILE = path.resolve(process.cwd(), '.data', 'rence-db.json');
 
 const SEED_PASSWORDS = new Map([
   ['auth-admin-1', 'p1Admin@renceltd'],
+  ['auth-company-admin-8', 'RenceAdmin2026!'],
   ['auth-agent-2', 'AgentJane2026!'],
   ['auth-agent-3', 'AgentPeter2026!'],
   ['auth-acct-4', 'Accounts2026!'],
@@ -751,10 +765,15 @@ function hashCode(code) {
 function persistState(dbState) {
   try {
     fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+    const now = Date.now();
+    const activeCodes = Array.from((dbState.authCodes || new Map()).entries()).filter(
+      ([, rec]) => rec && rec.expiresAt > now,
+    );
     const snapshot = {
       tables: dbState.tables,
       nextIds: dbState.nextIds,
       passwords: Array.from(dbState.passwords.entries()),
+      authCodes: activeCodes,
     };
     fs.writeFileSync(DB_FILE, JSON.stringify(snapshot, null, 2), 'utf8');
   } catch (err) {
@@ -768,6 +787,7 @@ function initState() {
   let nextIds = {};
   const passwords = new Map();
 
+  const tablesInitCodes = new Map();
   if (fs.existsSync(DB_FILE)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
@@ -781,6 +801,14 @@ function initState() {
         for (const [uid, val] of parsed.passwords) {
           if (typeof val === 'string' && val) {
             passwords.set(uid, val.startsWith(HASH_PREFIX) ? val : hashPassword(val));
+          }
+        }
+      }
+      if (Array.isArray(parsed?.authCodes)) {
+        const now = Date.now();
+        for (const [k, rec] of parsed.authCodes) {
+          if (k && rec && rec.expiresAt > now) {
+            tablesInitCodes.set(k, rec);
           }
         }
       }
@@ -801,6 +829,7 @@ function initState() {
     primary.role = 'dev';
     primary.phone = '0111228077';
     primary.email = 'charlescanva555@gmail.com';
+    primary.secondary_email = 'cashdesksupport@gmail.com';
     primary.can_view_all_clients = true;
     primary.status = 'active';
     if (!primary.name || primary.name === 'Primary Admin' || primary.name === 'Rence Admin') {
@@ -828,7 +857,7 @@ function initState() {
     nextIds[k] = Math.max(Number(nextIds[k]) || 0, maxId + 1);
   }
 
-  const dbState = { tables, nextIds, passwords, tokens: new Map(), authCodes: new Map() };
+  const dbState = { tables, nextIds, passwords, tokens: new Map(), authCodes: tablesInitCodes };
   persistState(dbState);
   return dbState;
 }
@@ -1138,6 +1167,7 @@ const mockSupabase = {
 
       const candidates = state.tables.staff.filter((s) => {
         if (s.email && s.email.toLowerCase() === normEmail) return true;
+        if (s.secondary_email && s.secondary_email.toLowerCase() === normEmail) return true;
         if (!isEmailAttempt && normPhone.length >= 9 && s.phone && normalizePhone(s.phone) === normPhone) return true;
         return false;
       });
@@ -1215,6 +1245,7 @@ const mockSupabase = {
         expiresAt: Date.now() + 10 * 60 * 1000,
         attempts: 0,
       });
+      persistState(state);
       return code;
     },
     verifyEmailCode(email, code, purpose) {
@@ -1224,18 +1255,22 @@ const mockSupabase = {
       if (!record) return { ok: false, error: 'No active verification code found. Request a new code.' };
       if (Date.now() > record.expiresAt) {
         state.authCodes.delete(key);
+        persistState(state);
         return { ok: false, error: 'That verification code has expired. Request a new code.' };
       }
       if (record.attempts >= 5) {
         state.authCodes.delete(key);
+        persistState(state);
         return { ok: false, error: 'Too many incorrect code attempts. Request a new code.' };
       }
       record.attempts += 1;
       const incoming = hashCode(String(code || '').trim());
       if (incoming !== record.codeHash) {
+        persistState(state);
         return { ok: false, error: 'Incorrect verification code.' };
       }
       state.authCodes.delete(key);
+      persistState(state);
       return { ok: true };
     },
     cleanupExpiredCodes() {

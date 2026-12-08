@@ -43,6 +43,7 @@ const TITLES: Record<string, string> = {
   '/portal': 'Overview',
   '/portal/system': 'System Health',
   '/portal/listings': 'Listings',
+  '/portal/listings/new': 'Add listing',
   '/portal/approvals': 'Approvals',
   '/portal/enquiries': 'Enquiries',
   '/portal/clients': 'Clients',
@@ -55,6 +56,13 @@ const TITLES: Record<string, string> = {
   '/portal/settings': 'Settings',
   '/portal/audit': 'Audit log',
 };
+
+function getPageTitle(pathname: string) {
+  if (TITLES[pathname]) return TITLES[pathname];
+  if (/^\/portal\/listings\/\d+\/edit$/.test(pathname)) return 'Edit listing';
+  if (/^\/portal\/clients\/\d+$/.test(pathname)) return 'Client profile';
+  return 'Staff portal';
+}
 
 function QuickActionsMenu() {
   const { role } = useAuth();
@@ -73,11 +81,12 @@ function QuickActionsMenu() {
   const actions = [
     ...(can(role, 'write') ? [
       { label: 'Add listing', to: '/portal/listings/new', icon: Building2 },
-      { label: 'Log sale / reservation', to: '/portal/reservations', icon: BookOpen },
-      { label: 'Add client', to: '/portal/clients', icon: Users },
-      { label: 'Schedule viewing', to: '/portal/viewings', icon: CalendarCheck },
+      { label: 'Log sale / reservation', to: '/portal/reservations?new=1', icon: BookOpen },
+      { label: 'Add enquiry', to: '/portal/enquiries?new=1', icon: MessageSquare },
+      { label: 'Add client', to: '/portal/clients?new=1', icon: Users },
+      { label: 'Schedule viewing', to: '/portal/viewings?new=1', icon: CalendarCheck },
     ] : []),
-    ...(can(role, 'recordPayments') ? [{ label: 'Record payment', to: '/portal/payments', icon: CreditCard }] : []),
+    ...(can(role, 'recordPayments') ? [{ label: 'Record payment', to: '/portal/payments?new=1', icon: CreditCard }] : []),
     ...(can(role, 'publish') ? [{ label: 'Review approvals', to: '/portal/approvals', icon: ClipboardCheck }] : []),
     ...(role === 'caretaker' ? [
       { label: 'Update vehicle / maintenance', to: '/portal/listings', icon: Building2 },
@@ -378,9 +387,11 @@ export default function PortalLayout() {
     setMenuOpen(false);
   }, [location.pathname]);
 
+  const pageTitle = getPageTitle(location.pathname);
+
   useEffect(() => {
-    document.title = `${TITLES[location.pathname] ?? 'Staff portal'} · Rence Homes`;
-  }, [location.pathname]);
+    document.title = `${pageTitle} · Rence Homes`;
+  }, [pageTitle]);
 
   useEffect(() => {
     if (profile?.is_sample && profile.role !== 'admin' && profile.role !== 'dev') {
@@ -434,7 +445,7 @@ export default function PortalLayout() {
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <h1 className="text-base font-bold text-ink sm:text-lg">{TITLES[location.pathname] ?? 'Staff portal'}</h1>
+              <h1 className="text-base font-bold text-ink sm:text-lg">{pageTitle}</h1>
               <p className="hidden text-xs text-ink-muted sm:block">Rence Homes · {ROLE_LABEL[role ?? 'viewer']}</p>
             </div>
           </div>

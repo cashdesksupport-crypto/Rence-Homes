@@ -1,4 +1,4 @@
-const RESEND_ENDPOINT = 'https://api.resend.com/emails';
+import { Resend } from 'resend';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -9,50 +9,117 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-export function isResendConfigured() {
-  return Boolean(process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim());
+function getApiKey() {
+  const key = (process.env.RESEND_API_KEY || process.env.RESEND_API || '').trim();
+  return key || null;
 }
+
+export function isResendConfigured() {
+  return Boolean(getApiKey());
+}
+
+const FREE_WEBMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'ymail.com',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+  'aol.com',
+  'proton.me',
+  'protonmail.com',
+]);
+
+function extractEmailAddress(val) {
+  const s = String(val || '').trim();
+  const match = s.match(/<([^>]+)>/);
+  return (match ? match[1] : s).trim().toLowerCase();
+}
+
+function getEmailDomain(val) {
+  const addr = extractEmailAddress(val);
+  const at = addr.lastIndexOf('@');
+  return at === -1 ? '' : addr.slice(at + 1);
+}
+
+const DEFAULT_RESEND_FROM = 'Rence Homes <onboarding@resend.dev>';
 
 export function getResendFrom() {
   const custom = process.env.RESEND_FROM_EMAIL && process.env.RESEND_FROM_EMAIL.trim();
-  return custom || 'Rence Homes Limited <onboarding@resend.dev>';
+  if (!custom) return DEFAULT_RESEND_FROM;
+  const domain = getEmailDomain(custom);
+  if (!domain || FREE_WEBMAIL_DOMAINS.has(domain)) {
+    return DEFAULT_RESEND_FROM;
+  }
+  return custom;
+}
+
+export function getResendReplyTo() {
+  const custom = process.env.RESEND_FROM_EMAIL && process.env.RESEND_FROM_EMAIL.trim();
+  if (!custom) return undefined;
+  const addr = extractEmailAddress(custom);
+  return addr.includes('@') ? addr : undefined;
 }
 
 export function getResendStatus() {
+  const custom = process.env.RESEND_FROM_EMAIL && process.env.RESEND_FROM_EMAIL.trim();
+  const effective = getResendFrom();
   return {
     provider: 'Resend',
     configured: isResendConfigured(),
-    from: getResendFrom(),
+    from: effective,
+    configuredFrom: custom || null,
+    usingOnboardingFallback: Boolean(custom && effective === DEFAULT_RESEND_FROM),
   };
 }
 
 export async function sendEmail({ to, subject, html, text }) {
-  const apiKey = process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim();
+  const apiKey = getApiKey();
   if (!apiKey) {
-    throw new Error('Resend email service is not configured yet. Add RESEND_API_KEY to your server environment secrets.');
+    throw new Error('Resend email service is not configured yet. Add RESEND_API_KEY in Settings -> Secrets and restart the server.');
   }
 
-  const response = await fetch(RESEND_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: getResendFrom(),
-      to: Array.isArray(to) ? to : [to],
+  const resend = new Resend(apiKey);
+  const primaryFrom = getResendFrom();
+  const replyTo = getResendReplyTo();
+  const recipients = Array.isArray(to) ? to : [to];
+
+  let { data, error } = await resend.emails.send({
+    from: primaryFrom,
+    to: recipients,
+    ...(replyTo ? { replyTo } : {}),
+    subject,
+    html,
+    text,
+  });
+
+  if (error && primaryFrom !== DEFAULT_RESEND_FROM && /domain is not verified/i.test(String(error.message || ''))) {
+    const retry = await resend.emails.send({
+      from: DEFAULT_RESEND_FROM,
+      to: recipients,
+      ...(replyTo ? { replyTo } : {}),
       subject,
       html,
       text,
-    }),
-  });
-
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const errMsg = payload?.message || payload?.error || `Resend returned HTTP ${response.status}.`;
-    throw new Error(errMsg);
+    });
+    data = retry.data;
+    error = retry.error;
   }
-  return { ok: true, id: payload?.id || null };
+
+  if (error) {
+    const rawMsg = String(error.message || error.name || 'Resend rejected the email request.');
+    if (/only send testing emails to your own email address/i.test(rawMsg)) {
+      throw new Error(
+        `${rawMsg} To deliver sign-in codes directly to charlescanva555@gmail.com and rencehomeslimited@gmail.com, verify your sending domain in Resend (resend.com/domains) and set RESEND_FROM_EMAIL to an address on that domain.`,
+      );
+    }
+    throw new Error(rawMsg);
+  }
+  return { ok: true, id: data?.id || null };
 }
 
 function wrapEmailLayout(title, bodyHtml) {

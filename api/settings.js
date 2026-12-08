@@ -119,7 +119,7 @@ export default withHandler(async (req, res) => {
       let created = 0;
       for (const sample of SAMPLE_LISTINGS) {
         if (have.has(sample.key)) continue;
-        const { ref, ...fields } = sample;
+        const { key: ref, ...fields } = sample;
         const { error } = await supabase.from('listings').insert({ ...fields, ref, agent_id: ctx.staffId, created_by: ctx.staffId, is_sample: true });
         if (error) throw error;
         created += 1;

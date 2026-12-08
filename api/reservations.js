@@ -91,11 +91,18 @@ export default withHandler(async (req, res) => {
       throw badRequest(`Initial deposit (${fmtMoney(depositAmount)}) cannot exceed the agreed total (${fmtMoney(total)}).`);
     }
 
+    let agentId = ctx.role === 'agent' ? ctx.staffId : client.agent_id ?? ctx.staffId;
+    if (ctx.role !== 'agent' && body.agent_id) {
+      const { data: agentRow } = await supabase.from('staff').select('id, status').eq('id', Number(body.agent_id)).maybeSingle();
+      if (!agentRow || agentRow.status !== 'active') throw badRequest('Choose an active staff member as the assigned agent.');
+      agentId = agentRow.id;
+    }
+
     const row = {
       ref: await nextRef(),
       client_id: clientId,
       listing_id: listingId,
-      agent_id: ctx.role === 'agent' ? ctx.staffId : client.agent_id ?? ctx.staffId,
+      agent_id: agentId,
       start_date,
       end_date,
       subtotal,
@@ -191,7 +198,18 @@ export default withHandler(async (req, res) => {
           : num(body.commission_rate, 'Commission rate', { min: 0, max: 50 })
         : existing.commission_rate ?? defaultCommissionRate(listing.type);
 
+    let nextAgentId = existing.agent_id;
+    if (ctx.role !== 'agent' && body.agent_id !== undefined && body.agent_id !== '' && body.agent_id !== null) {
+      const candidateId = Number(body.agent_id);
+      if (candidateId !== existing.agent_id) {
+        const { data: agentRow } = await supabase.from('staff').select('id, status').eq('id', candidateId).maybeSingle();
+        if (!agentRow || agentRow.status !== 'active') throw badRequest('Choose an active staff member as the assigned agent.');
+        nextAgentId = agentRow.id;
+      }
+    }
+
     const patch = {
+      agent_id: nextAgentId,
       status,
       start_date,
       end_date,

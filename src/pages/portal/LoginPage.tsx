@@ -7,16 +7,14 @@ import { signInWithGoogle } from '../../lib/googleAuth';
 import { clearFailures, lockSecondsRemaining, recordFailure } from '../../lib/loginGuard';
 import { isValidEmail, isValidPhone } from '../../lib/format';
 import {
-  confirmPasswordReset,
   requestEmailCode,
   requestPasswordReset,
-  verifyEmailCode,
 } from '../../lib/supabase';
 
 type Mode = 'signin' | 'email-code' | 'reset' | 'signup';
 
 export default function LoginPage() {
-  const { signIn, signUp, user, profile, refreshProfile } = useAuth();
+  const { signIn, signInWithEmailCode, resetPassword, signUp, user, profile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const reason = (location.state as { reason?: string } | null)?.reason;
@@ -142,13 +140,12 @@ export default function LoginPage() {
         setError('Enter the 6-digit code sent to your email.');
         return;
       }
-      const res = await verifyEmailCode(email, code);
-      if (res.error) {
-        setError(res.error);
+      const err = await signInWithEmailCode(email, code);
+      if (err) {
+        setError(err);
         return;
       }
       clearFailures();
-      await refreshProfile();
       navigate('/portal', { replace: true });
     } finally {
       setBusy(false);
@@ -184,13 +181,12 @@ export default function LoginPage() {
         setError('Choose a new password of at least 8 characters.');
         return;
       }
-      const res = await confirmPasswordReset(email, code, newPassword);
-      if (res.error) {
-        setError(res.error);
+      const err = await resetPassword(email, code, newPassword);
+      if (err) {
+        setError(err);
         return;
       }
       clearFailures();
-      await refreshProfile();
       navigate('/portal', { replace: true });
     } finally {
       setBusy(false);

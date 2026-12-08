@@ -11,6 +11,7 @@ export interface StaffProfile {
   auth_user_id: string | null;
   name: string;
   email: string;
+  secondary_email?: string | null;
   phone: string | null;
   role: Role;
   status: 'active' | 'disabled' | 'invited';
@@ -311,6 +312,8 @@ export interface SystemHealth {
     provider: string;
     configured: boolean;
     from: string;
+    configuredFrom?: string | null;
+    usingOnboardingFallback?: boolean;
   };
   oauth: {
     googleConfigured: boolean;

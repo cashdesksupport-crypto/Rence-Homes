@@ -27,8 +27,32 @@ import upload from './api/upload.js';
 import viewings from './api/viewings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT) || 3000;
-const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
+for (const envFile of ['.env', '.env.local']) {
+  const full = path.join(__dirname, envFile);
+  if (fs.existsSync(full) && typeof process.loadEnvFile === 'function') {
+    try {
+      process.loadEnvFile(full);
+    } catch {
+      /* ignore optional env file errors */
+    }
+  }
+}
+
+const isProd = process.env.NODE_ENV === 'production';
+
+function resolvePort(): number {
+  const idx = process.argv.indexOf('--port');
+  if (idx !== -1 && process.argv[idx + 1]) {
+    const parsed = Number(process.argv[idx + 1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  if (!isProd && process.env.DEFAULT_APP_PORT && (!process.env.PORT || process.env.PORT === process.env.NGINX_PORT)) {
+    return Number(process.env.DEFAULT_APP_PORT) || 3000;
+  }
+  return Number(process.env.PORT || process.env.DEFAULT_APP_PORT) || 3000;
+}
+
+const PORT = resolvePort();
 
 async function startServer() {
   const app = express();
@@ -113,6 +137,35 @@ async function startServer() {
     return res.json({ user: data.user, session: data.session });
   });
 
+  async function findActiveStaffByEmail(email) {
+    const norm = String(email || '').trim().toLowerCase();
+    if (!norm) return null;
+    const { data: direct } = await supabase.from('staff').select('*').ilike('email', norm).maybeSingle();
+    if (direct) return direct;
+
+    const { data: secondary } = await supabase.from('staff').select('*').ilike('secondary_email', norm).maybeSingle();
+    if (secondary) return secondary;
+
+    const { data: companySettings } = await supabase.from('settings').select('email, listings_email').eq('id', 1).maybeSingle();
+    const companyEmails = [companySettings?.email, companySettings?.listings_email]
+      .map((v) => String(v || '').trim().toLowerCase())
+      .filter(Boolean);
+    if (companyEmails.includes(norm)) {
+      const { data: admins } = await supabase
+        .from('staff')
+        .select('*')
+        .in('role', ['admin', 'dev'])
+        .eq('status', 'active')
+        .order('id', { ascending: true });
+      const preferred =
+        (admins || []).find((a) => a.role === 'admin') ||
+        (admins || []).find((a) => a.role === 'dev') ||
+        null;
+      return preferred;
+    }
+    return null;
+  }
+
   // Resend Email Code Sign-In & Password Reset routes
   app.post('/api/auth/email-code/request', async (req, res) => {
     try {
@@ -123,14 +176,25 @@ async function startServer() {
           error: 'Resend email delivery is not configured yet. Add RESEND_API_KEY in server environment secrets, or sign in with your phone number and password.',
         });
       }
-      const { data: staffRow } = await supabase.from('staff').select('*').eq('email', email).maybeSingle();
-      if (staffRow && staffRow.status === 'active' && typeof supabase.auth.createEmailCode === 'function') {
-        const code = supabase.auth.createEmailCode(email, 'login');
-        await sendAuthCodeEmail({ to: email, name: staffRow.name, code, purpose: 'login' });
+      const staffRow = await findActiveStaffByEmail(email);
+      if (!staffRow) {
+        return res.status(404).json({
+          error: 'That email is not registered on the team. Ask Dev & Maintenance or an Administrator to add it in Team first.',
+        });
       }
+      if (staffRow.status !== 'active') {
+        return res.status(403).json({
+          error: 'This account is not active yet. Contact Dev & Maintenance or an Administrator.',
+        });
+      }
+      if (typeof supabase.auth.createEmailCode !== 'function') {
+        return res.status(501).json({ error: 'Email code login is only available with local auth.' });
+      }
+      const code = supabase.auth.createEmailCode(email, 'login');
+      await sendAuthCodeEmail({ to: email, name: staffRow.name, code, purpose: 'login' });
       return res.json({
         ok: true,
-        message: 'If that email belongs to an active team member, a 6-digit sign-in code has been sent via Resend.',
+        message: `A 6-digit sign-in code has been sent to ${email} via Resend. Check your inbox (and Spam/Updates).`,
       });
     } catch (err) {
       return res.status(502).json({ error: err?.message || 'Could not send verification email via Resend.' });
@@ -146,7 +210,7 @@ async function startServer() {
     if (typeof supabase.auth.verifyEmailCode !== 'function') {
       return res.status(501).json({ error: 'Email code verification is only available with local auth.' });
     }
-    const { data: staffRow } = await supabase.from('staff').select('*').eq('email', email).maybeSingle();
+    const staffRow = await findActiveStaffByEmail(email);
     if (!staffRow || staffRow.status !== 'active') {
       return res.status(401).json({ error: 'Incorrect verification code or inactive account.' });
     }
@@ -169,14 +233,25 @@ async function startServer() {
           error: 'Resend email delivery is not configured yet. Add RESEND_API_KEY in server environment secrets, or ask Dev & Maintenance / Admin to reset your password.',
         });
       }
-      const { data: staffRow } = await supabase.from('staff').select('*').eq('email', email).maybeSingle();
-      if (staffRow && staffRow.status === 'active' && typeof supabase.auth.createEmailCode === 'function') {
-        const code = supabase.auth.createEmailCode(email, 'reset');
-        await sendAuthCodeEmail({ to: email, name: staffRow.name, code, purpose: 'reset' });
+      const staffRow = await findActiveStaffByEmail(email);
+      if (!staffRow) {
+        return res.status(404).json({
+          error: 'That email is not registered on the team. Ask Dev & Maintenance or an Administrator to add it in Team first.',
+        });
       }
+      if (staffRow.status !== 'active') {
+        return res.status(403).json({
+          error: 'This account is not active yet. Contact Dev & Maintenance or an Administrator.',
+        });
+      }
+      if (typeof supabase.auth.createEmailCode !== 'function') {
+        return res.status(501).json({ error: 'Password reset codes are only available with local auth.' });
+      }
+      const code = supabase.auth.createEmailCode(email, 'reset');
+      await sendAuthCodeEmail({ to: email, name: staffRow.name, code, purpose: 'reset' });
       return res.json({
         ok: true,
-        message: 'If that email belongs to an active team member, a 6-digit reset code has been sent via Resend.',
+        message: `A 6-digit password reset code has been sent to ${email} via Resend. Check your inbox (and Spam/Updates).`,
       });
     } catch (err) {
       return res.status(502).json({ error: err?.message || 'Could not send reset email via Resend.' });
@@ -196,7 +271,7 @@ async function startServer() {
     if (typeof supabase.auth.verifyEmailCode !== 'function') {
       return res.status(501).json({ error: 'Password reset codes are only available with local auth.' });
     }
-    const { data: staffRow } = await supabase.from('staff').select('*').eq('email', email).maybeSingle();
+    const staffRow = await findActiveStaffByEmail(email);
     if (!staffRow || staffRow.status !== 'active') {
       return res.status(401).json({ error: 'Invalid verification code or inactive account.' });
     }
@@ -251,7 +326,8 @@ async function startServer() {
       });
       app.use(vite.middlewares);
       servedByVite = true;
-    } catch {
+    } catch (err) {
+      console.error('Failed to mount Vite dev middleware:', err);
       servedByVite = false;
     }
   }
@@ -265,7 +341,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Rence Homes server running on http://0.0.0.0:${PORT}`);
+    console.log(`Rence Homes server running on http://0.0.0.0:${PORT} (${servedByVite ? 'vite-dev' : 'dist'})`);
   });
 }
 

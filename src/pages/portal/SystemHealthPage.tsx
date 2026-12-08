@@ -177,7 +177,9 @@ export default function SystemHealthPage() {
             </div>
             <p className="mt-1 text-xs text-ink-muted">
               {data.resend.configured
-                ? `Active sender: ${data.resend.from}. Verify live delivery for 6-digit email sign-in codes, password resets and team invites.`
+                ? data.resend.usingOnboardingFallback
+                  ? `Active sender: ${data.resend.from} (RESEND_FROM_EMAIL "${data.resend.configuredFrom}" is a free webmail address, so onboarding@resend.dev is used as sender and replies go there; verify a domain on resend.com/domains to email any address).`
+                  : `Active sender: ${data.resend.from}. Verify live delivery for 6-digit email sign-in codes, password resets and team invites.`
                 : 'Add RESEND_API_KEY (and optional RESEND_FROM_EMAIL) in your server Secrets / environment variables, then test delivery below.'}
             </p>
             <form onSubmit={sendResendTest} className="mt-4 space-y-3">

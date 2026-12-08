@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Trash2, Pencil, Users, Search } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { Client } from '../../lib/types';
@@ -14,11 +14,24 @@ import { ClientForm, ConfirmDialog, DataTable } from '../../components/portal/sh
 export default function ClientsPage() {
   const { role } = useAuth();
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data, loading, error, reload } = useFetch<Client[]>('/clients');
   const [q, setQ] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const [toDelete, setToDelete] = useState<Client | null>(null);
+
+  const wantsNew = searchParams.get('new') === '1' && can(role, 'write');
+  const modalOpen = formOpen || wantsNew;
+  const closeModal = () => {
+    setFormOpen(false);
+    setEditing(null);
+    if (searchParams.has('new')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('new');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -94,7 +107,7 @@ export default function ClientsPage() {
         </DataTable>
       )}
 
-      <ClientForm open={formOpen} onClose={() => setFormOpen(false)} onSaved={() => reload()} initial={editing} />
+      <ClientForm open={modalOpen} onClose={closeModal} onSaved={() => reload()} initial={wantsNew ? null : editing} />
       <ConfirmDialog open={!!toDelete} onClose={() => setToDelete(null)} onConfirm={remove} title="Delete this client?" message={<>“{toDelete?.name}” will be removed. The server refuses if viewings, reservations or converted enquiries are still linked.</>} confirmLabel="Delete client" />
     </>
   );

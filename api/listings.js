@@ -40,7 +40,12 @@ export default withHandler(async (req, res) => {
       status = body.status;
     }
     const fields = listingFields(body, type, { forPublish: status === 'published' });
-    const agentId = ctx.role === 'agent' ? ctx.staffId : Number(body.agent_id) || ctx.staffId;
+    let agentId = ctx.staffId;
+    if (ctx.role !== 'agent' && body.agent_id) {
+      const { data: staffRow } = await supabase.from('staff').select('id, status').eq('id', Number(body.agent_id)).maybeSingle();
+      if (!staffRow || staffRow.status !== 'active') throw badRequest('Choose an active staff member as the assigned agent.');
+      agentId = staffRow.id;
+    }
     const { data, error } = await supabase
       .from('listings')
       .insert({ ...fields, type, status, agent_id: agentId, created_by: ctx.staffId, is_sample: false })
@@ -102,7 +107,7 @@ export default withHandler(async (req, res) => {
 
     assertOwns(ctx, existing, 'listing');
 
-    const fields = listingFields(body, existing.type, { forPublish: false });
+    const fields = listingFields({ ...existing, ...body }, existing.type, { forPublish: false });
     let status = existing.status;
     if (body.status && body.status !== existing.status) {
       if (ctx.role === 'agent') {
@@ -125,9 +130,23 @@ export default withHandler(async (req, res) => {
       }
     }
 
+    let nextAgentId = existing.agent_id;
+    if (ctx.role !== 'agent' && body.agent_id !== undefined) {
+      if (body.agent_id === '' || body.agent_id === null) {
+        nextAgentId = null;
+      } else {
+        const candidateId = Number(body.agent_id);
+        if (candidateId !== existing.agent_id) {
+          const { data: staffRow } = await supabase.from('staff').select('id, status').eq('id', candidateId).maybeSingle();
+          if (!staffRow || staffRow.status !== 'active') throw badRequest('Choose an active staff member as the assigned agent.');
+          nextAgentId = staffRow.id;
+        }
+      }
+    }
+
     const { data: updated, error: updateError } = await supabase
       .from('listings')
-      .update({ ...fields, status, updated_at: new Date().toISOString() })
+      .update({ ...fields, status, agent_id: nextAgentId, updated_at: new Date().toISOString() })
       .eq('id', id)
       .select('*')
       .single();

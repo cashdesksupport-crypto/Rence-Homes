@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Printer } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
-import { get, post, put } from '../../lib/api';
-import type { Client, Listing, Payment, Reservation, Viewing } from '../../lib/types';
+import { post, put, ApiError } from '../../lib/api';
+import type { Client, Enquiry, Listing, Payment, Reservation, Viewing } from '../../lib/types';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { can } from '../../lib/permissions';
 import { fmtKES, fmtDate, isValidDate, isValidPhone, nightsBetween, todayISO } from '../../lib/format';
 import { Button, Field, Input, Modal, Select, Textarea } from '../ui';
 import { typeLabel } from '../../lib/constants';
-import { ApiError } from '../../lib/api';
 
 /* ------------------------------ Reference data ------------------------------ */
 
@@ -296,11 +296,14 @@ export function ViewingForm({ open, onClose, onSaved, initial, defaultClientId, 
 /* ------------------------------ Reservation form ------------------------------ */
 
 export function ReservationForm({ open, onClose, onSaved, initial, defaultClientId, defaultListingId }: { open: boolean; onClose: () => void; onSaved: (r: Reservation) => void; initial?: Reservation | null; defaultClientId?: number; defaultListingId?: number }) {
+  const { role, profile } = useAuth();
   const { toast } = useToast();
+  const staff = useStaffOptions();
   const { clients, listings } = useReferenceData(open);
   const [form, setForm] = useState({
     client_id: '',
     listing_id: '',
+    agent_id: '',
     status: 'reserved',
     start_date: '',
     end_date: '',
@@ -323,6 +326,7 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
     setForm({
       client_id: String(initial?.client_id ?? defaultClientId ?? ''),
       listing_id: String(initial?.listing_id ?? defaultListingId ?? ''),
+      agent_id: initial?.agent_id ? String(initial.agent_id) : profile ? String(profile.id) : '',
       status: initial?.status ?? 'reserved',
       start_date: initial?.start_date ?? '',
       end_date: initial?.end_date ?? '',
@@ -336,7 +340,7 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
       payment_plan: initial?.payment_plan ?? '',
       notes: initial?.notes ?? '',
     });
-  }, [open, initial, defaultClientId, defaultListingId]);
+  }, [open, initial, defaultClientId, defaultListingId, profile]);
 
   const listing = useMemo(() => (listings.data || []).find((l) => l.id === Number(form.listing_id)) ?? null, [listings.data, form.listing_id]);
   const dated = listing?.type === 'stay' || listing?.type === 'car';
@@ -385,6 +389,7 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
       const body: Record<string, unknown> = {
         client_id: Number(form.client_id),
         listing_id: Number(form.listing_id),
+        ...(can(role, 'assignAgents') && form.agent_id ? { agent_id: Number(form.agent_id) } : {}),
         status: form.status,
         start_date: form.start_date || null,
         end_date: form.end_date || null,
@@ -426,7 +431,20 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
     <Modal open={open} onClose={onClose} title={initial ? `Edit ${initial.ref}` : 'Log sale / reservation'} description="Prices, discounts, deposits, monthly instalments and agent commissions calculate automatically." size="lg" footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={submit} loading={busy}>{initial ? 'Save changes' : 'Create reservation'}</Button></>}>
       <div className="grid gap-3.5 sm:grid-cols-2">
         <Field label="Client" required error={errors.client_id} htmlFor="rf-client">
-          <Select id="rf-client" value={form.client_id} onChange={(e) => set('client_id', e.target.value)} invalid={!!errors.client_id}>
+          <Select
+            id="rf-client"
+            value={form.client_id}
+            onChange={(e) => {
+              const cid = e.target.value;
+              const pickedClient = (clients.data || []).find((c) => String(c.id) === cid);
+              setForm((f) => ({
+                ...f,
+                client_id: cid,
+                agent_id: !initial && pickedClient?.agent_id ? String(pickedClient.agent_id) : f.agent_id,
+              }));
+            }}
+            invalid={!!errors.client_id}
+          >
             <option value="">Choose…</option>
             {(clients.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
@@ -442,7 +460,15 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
             {['reserved', 'active', 'completed', 'cancelled'].map((s) => <option key={s} value={s}>{s}</option>)}
           </Select>
         </Field>
-        {listing && <div className="rounded-lg bg-mist p-3 text-xs text-ink-muted"><span className="font-semibold capitalize text-ink">{typeLabel(listing.type)}</span> · {rateLabel(listing)} <span className="tabular font-semibold text-ink">{fmtKES(listingRate(listing))}</span>{listing.type === 'stay' && <> · min {listing.min_nights ?? 1} nights</>}</div>}
+        {can(role, 'assignAgents') && (
+          <Field label="Assigned agent" htmlFor="rf-agent">
+            <Select id="rf-agent" value={form.agent_id} onChange={(e) => set('agent_id', e.target.value)}>
+              <option value="">Default from client / listing</option>
+              {staff.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.role})</option>)}
+            </Select>
+          </Field>
+        )}
+        {listing && <div className={`rounded-lg bg-mist p-3 text-xs text-ink-muted ${can(role, 'assignAgents') ? 'sm:col-span-2' : ''}`}><span className="font-semibold capitalize text-ink">{typeLabel(listing.type)}</span> · {rateLabel(listing)} <span className="tabular font-semibold text-ink">{fmtKES(listingRate(listing))}</span>{listing.type === 'stay' && <> · min {listing.min_nights ?? 1} nights</>}</div>}
         {dated && (
           <>
             <Field label={listing?.type === 'stay' ? 'Check-in' : 'Pickup date'} required error={errors.start_date} htmlFor="rf-start">
@@ -651,6 +677,259 @@ export function PaymentForm({ open, onClose, onSaved, reservations, defaultReser
         <Field label="Notes" htmlFor="pf-notes" className="sm:col-span-2">
           <Input id="pf-notes" value={form.notes} onChange={(e) => set('notes', e.target.value)} />
         </Field>
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------ Enquiry form ------------------------------ */
+
+export function EnquiryForm({ open, onClose, onSaved, initial }: { open: boolean; onClose: () => void; onSaved: () => void; initial?: Enquiry | null }) {
+  return (
+    <EnquiryFormInner
+      key={`${open}-${initial?.id ?? 'new'}`}
+      open={open}
+      onClose={onClose}
+      onSaved={onSaved}
+      initial={initial}
+    />
+  );
+}
+
+function EnquiryFormInner({ open, onClose, onSaved, initial }: { open: boolean; onClose: () => void; onSaved: () => void; initial?: Enquiry | null }) {
+  const { role, profile } = useAuth();
+  const { toast } = useToast();
+  const staff = useStaffOptions();
+  const { listings } = useReferenceData(open && !initial);
+  const [form, setForm] = useState(() => ({
+    name: initial?.name ?? '',
+    phone: initial?.phone ?? '',
+    email: initial?.email ?? '',
+    listing_id: initial?.listing_id ? String(initial.listing_id) : '',
+    preferred_start: initial?.preferred_start ?? '',
+    preferred_end: initial?.preferred_end ?? '',
+    status: initial?.status ?? 'new',
+    agent_id: initial?.agent_id ? String(initial.agent_id) : profile ? String(profile.id) : '',
+    message: initial?.message ?? '',
+    notes: initial?.notes ?? '',
+  }));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  const submit = async () => {
+    const next: Record<string, string> = {};
+    if (!initial) {
+      if (!form.name.trim()) next.name = 'Name is required.';
+      if (!form.phone.trim() || !isValidPhone(form.phone)) next.phone = 'Enter a valid phone number.';
+    }
+    setErrors(next);
+    if (Object.keys(next).length) return;
+    setBusy(true);
+    try {
+      if (initial) {
+        await put('/enquiries', {
+          id: initial.id,
+          status: form.status,
+          notes: form.notes,
+          ...(can(role, 'assignAgents') && form.agent_id ? { agent_id: Number(form.agent_id) } : {}),
+        });
+        toast('Enquiry updated.');
+      } else {
+        await post('/enquiries', {
+          name: form.name.trim(),
+          phone: form.phone.trim(),
+          email: form.email.trim() || null,
+          listing_id: form.listing_id ? Number(form.listing_id) : null,
+          preferred_start: form.preferred_start || null,
+          preferred_end: form.preferred_end || null,
+          agent_id: can(role, 'assignAgents') && form.agent_id ? Number(form.agent_id) : undefined,
+          message: form.message.trim() || null,
+          notes: form.notes.trim() || null,
+        });
+        toast('Enquiry added.');
+      }
+      onSaved();
+      onClose();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not save the enquiry.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const listingOptions = (listings.data || []).filter((l) => !['sold', 'archived'].includes(l.status));
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={initial ? `Update enquiry — ${initial.name}` : 'Add enquiry'}
+      description={initial ? 'Update follow-up status, internal notes, or assignment.' : 'Log a phone call, WhatsApp, or walk-in enquiry.'}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button onClick={submit} loading={busy}>{initial ? 'Save changes' : 'Add enquiry'}</Button>
+        </>
+      }
+    >
+      <div className="grid gap-3.5 sm:grid-cols-2">
+        {!initial && (
+          <>
+            <Field label="Client / Lead name" required error={errors.name} htmlFor="ef-name">
+              <Input id="ef-name" value={form.name} onChange={(e) => set('name', e.target.value)} invalid={!!errors.name} />
+            </Field>
+            <Field label="Phone number" required error={errors.phone} htmlFor="ef-phone">
+              <Input id="ef-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} invalid={!!errors.phone} placeholder="07XX XXX XXX" />
+            </Field>
+            <Field label="Email (optional)" htmlFor="ef-email">
+              <Input id="ef-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+            </Field>
+            <Field label="Listing (optional)" htmlFor="ef-listing">
+              <Select id="ef-listing" value={form.listing_id} onChange={(e) => set('listing_id', e.target.value)}>
+                <option value="">General enquiry</option>
+                {listingOptions.map((l) => <option key={l.id} value={l.id}>{l.title} · {typeLabel(l.type)}</option>)}
+              </Select>
+            </Field>
+            <Field label="Preferred start date" htmlFor="ef-start">
+              <Input id="ef-start" type="date" value={form.preferred_start} onChange={(e) => set('preferred_start', e.target.value)} />
+            </Field>
+            <Field label="Preferred end date" htmlFor="ef-end">
+              <Input id="ef-end" type="date" value={form.preferred_end} onChange={(e) => set('preferred_end', e.target.value)} />
+            </Field>
+          </>
+        )}
+        {initial && (
+          <Field label="Status" htmlFor="ef-status" className={can(role, 'assignAgents') ? '' : 'sm:col-span-2'}>
+            <Select id="ef-status" value={form.status} onChange={(e) => set('status', e.target.value)}>
+              {['new', 'contacted', 'viewing scheduled', 'negotiating', 'won', 'lost'].map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {can(role, 'assignAgents') && (
+          <Field label="Assigned agent" htmlFor="ef-agent" className={!initial ? 'sm:col-span-2' : ''}>
+            <Select id="ef-agent" value={form.agent_id} onChange={(e) => set('agent_id', e.target.value)}>
+              <option value="">Unassigned</option>
+              {staff.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.role})</option>)}
+            </Select>
+          </Field>
+        )}
+        {!initial && (
+          <Field label="Client message / requirements" htmlFor="ef-msg" className="sm:col-span-2">
+            <Textarea id="ef-msg" rows={2} value={form.message} onChange={(e) => set('message', e.target.value)} placeholder="Plot size, budget, preferred dates…" />
+          </Field>
+        )}
+        <Field label="Internal follow-up notes" htmlFor="ef-notes" className="sm:col-span-2">
+          <Textarea id="ef-notes" rows={3} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Call summary, next follow-up date, site visit notes…" />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------ Printable Deal Statement & Payment Receipt ------------------------------ */
+
+export function DealStatementModal({ open, onClose, reservation }: { open: boolean; onClose: () => void; reservation: Reservation | null }) {
+  if (!reservation) return null;
+  const pct = reservation.collection_pct ?? (reservation.total > 0 ? Math.min(100, Math.round((Number(reservation.paid || 0) / Number(reservation.total || 1)) * 100)) : 0);
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Deal Statement · ${reservation.ref}`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Close</Button>
+          <Button icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>Print / Save PDF</Button>
+        </>
+      }
+    >
+      <div className="print-sheet space-y-4 rounded-xl border border-line bg-white p-5 text-sm text-ink">
+        <div className="flex items-start justify-between border-b border-line pb-4">
+          <div>
+            <p className="font-display text-lg font-extrabold text-navy">RENCE HOMES LIMITED</p>
+            <p className="text-xs text-ink-muted">Official Client Sale & Reservation Statement</p>
+          </div>
+          <div className="text-right">
+            <p className="font-mono text-sm font-bold text-ink">{reservation.ref}</p>
+            <p className="text-xs capitalize text-ink-muted">Status: {reservation.status}</p>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Client</p>
+            <p className="font-semibold text-ink">{reservation.client_name ?? '—'}</p>
+            {reservation.client_phone && <p className="tabular text-xs text-ink-muted">{reservation.client_phone}</p>}
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Listing & Agent</p>
+            <p className="font-semibold text-ink">{reservation.listing_title ?? '—'}</p>
+            <p className="text-xs capitalize text-ink-muted">{reservation.listing_type ?? ''}{reservation.agent_name ? ` · Agent: ${reservation.agent_name}` : ''}</p>
+          </div>
+        </div>
+        <div className="rounded-lg bg-mist p-4">
+          <div className="grid gap-2 text-xs sm:grid-cols-2">
+            <div className="flex justify-between"><span className="text-ink-muted">Gross value:</span><span className="tabular font-semibold">{fmtKES(reservation.subtotal ?? reservation.total)}</span></div>
+            <div className="flex justify-between"><span className="text-ink-muted">Discount:</span><span className="tabular font-semibold">{fmtKES(reservation.discount ?? 0)}</span></div>
+            <div className="flex justify-between"><span className="text-ink-muted">Net agreed total:</span><span className="tabular font-bold text-ink">{fmtKES(reservation.total)}</span></div>
+            <div className="flex justify-between"><span className="text-ink-muted">Total paid ({pct}%):</span><span className="tabular font-bold text-brand-green">{fmtKES(reservation.paid ?? 0)}</span></div>
+            <div className="flex justify-between sm:col-span-2 border-t border-line pt-2 text-sm"><span className="font-semibold text-ink">Outstanding balance:</span><span className="tabular font-extrabold text-navy">{fmtKES(reservation.balance ?? 0)}</span></div>
+          </div>
+        </div>
+        {(reservation.payment_plan || reservation.monthly_instalment) && (
+          <p className="text-xs text-ink-muted">
+            <strong className="text-ink">Payment plan:</strong> {reservation.payment_plan || `${reservation.instalment_months} monthly instalments of ${fmtKES(reservation.monthly_instalment ?? 0)}/mo`}
+          </p>
+        )}
+        {reservation.notes && <p className="text-xs text-ink-muted"><strong className="text-ink">Notes:</strong> {reservation.notes}</p>}
+        <p className="border-t border-line pt-3 text-[11px] text-ink-muted">Generated on {fmtDate(todayISO())} · Rence Homes Limited · Real Estate Redefined.</p>
+      </div>
+    </Modal>
+  );
+}
+
+export function PaymentReceiptModal({ open, onClose, payment }: { open: boolean; onClose: () => void; payment: Payment | null }) {
+  if (!payment) return null;
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Payment Receipt · ${payment.reservation_ref ?? `#${payment.id}`}`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Close</Button>
+          <Button icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>Print / Save PDF</Button>
+        </>
+      }
+    >
+      <div className="print-sheet space-y-4 rounded-xl border border-line bg-white p-5 text-sm text-ink">
+        <div className="flex items-start justify-between border-b border-line pb-4">
+          <div>
+            <p className="font-display text-lg font-extrabold text-navy">RENCE HOMES LIMITED</p>
+            <p className="text-xs text-ink-muted">Official Payment Receipt</p>
+          </div>
+          <div className="text-right">
+            <p className="font-mono text-xs font-bold text-ink">RCP-{String(payment.id).padStart(5, '0')}</p>
+            <p className="text-xs text-ink-muted">{fmtDate(payment.paid_date)}</p>
+          </div>
+        </div>
+        <div className="rounded-lg bg-brand-green/5 p-4 text-center ring-1 ring-brand-green/20">
+          <p className="text-xs uppercase tracking-wide text-ink-muted">Amount {payment.status === 'received' ? 'Received' : 'Pending Confirmation'}</p>
+          <p className="tabular mt-1 font-display text-2xl font-extrabold text-brand-green">{fmtKES(payment.amount)}</p>
+        </div>
+        <div className="grid gap-2 text-xs sm:grid-cols-2">
+          <div><span className="block text-ink-muted">Received from</span><strong className="text-ink">{payment.client_name ?? '—'}</strong></div>
+          <div><span className="block text-ink-muted">Reservation / Property</span><strong className="text-ink">{payment.reservation_ref ?? '—'} · {payment.listing_title ?? '—'}</strong></div>
+          <div><span className="block text-ink-muted">Payment method</span><strong className="text-ink">{payment.method}</strong></div>
+          <div><span className="block text-ink-muted">Reference</span><strong className="font-mono text-ink">{payment.reference || '—'}</strong></div>
+          <div><span className="block text-ink-muted">Purpose</span><strong className="capitalize text-ink">{payment.purpose ?? 'payment'}</strong></div>
+          <div><span className="block text-ink-muted">Recorded by</span><strong className="text-ink">{payment.recorded_by_name ?? 'Staff'}</strong></div>
+        </div>
+        {payment.notes && <p className="text-xs text-ink-muted"><strong className="text-ink">Notes:</strong> {payment.notes}</p>}
+        <p className="border-t border-line pt-3 text-[11px] text-ink-muted">Printed on {fmtDate(todayISO())} · Thank you for choosing Rence Homes Limited.</p>
       </div>
     </Modal>
   );

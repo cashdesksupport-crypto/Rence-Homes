@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import supabase from '../lib/supabase';
+import supabase, { confirmPasswordReset, verifyEmailCode } from '../lib/supabase';
 import { get, setAuthToken } from '../lib/api';
 import type { Role, StaffProfile } from '../lib/types';
 
@@ -11,6 +11,8 @@ interface AuthContextValue {
   loading: boolean;
   profileError: string | null;
   signIn: (email: string, password: string) => Promise<string | null>;
+  signInWithEmailCode: (email: string, code: string) => Promise<string | null>;
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -23,6 +25,8 @@ const AuthContext = createContext<AuthContextValue>({
   loading: true,
   profileError: null,
   signIn: async () => null,
+  signInWithEmailCode: async () => null,
+  resetPassword: async () => null,
   signUp: async () => null,
   signOut: async () => {},
   refreshProfile: async () => {},
@@ -33,26 +37,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<StaffProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const inflightRef = useRef<{ token: string; promise: Promise<string | null> } | null>(null);
 
-  const applySession = useCallback(async (session: Session | null) => {
-    setAuthToken(session?.access_token ?? null);
-    setUser(session?.user ?? null);
-    if (!session) {
-      setProfile(null);
-      setProfileError(null);
-      return;
-    }
-    try {
-      const me = await get<{ profile: StaffProfile }>('/me');
-      setProfile(me.profile);
-      setProfileError(null);
-    } catch (err) {
-      setProfile(null);
-      setProfileError(err instanceof Error ? err.message : 'Could not load your staff profile.');
+  const applySession = useCallback(async (session: Session | null): Promise<string | null> => {
+    const token = session?.access_token ?? null;
+    if (!token || !session) {
+      inflightRef.current = null;
       setAuthToken(null);
       setUser(null);
-      await supabase.auth.signOut().catch(() => {});
+      setProfile(null);
+      setProfileError(null);
+      return null;
     }
+
+    if (inflightRef.current?.token === token) {
+      return inflightRef.current.promise;
+    }
+
+    const work = (async (): Promise<string | null> => {
+      setAuthToken(token);
+      try {
+        const me = await get<{ user?: { id: string; email: string }; profile: StaffProfile }>('/me');
+        const resolvedUser =
+          session.user ||
+          (me.user ? ({ id: me.user.id, email: me.user.email } as unknown as User) : ({ id: me.profile.auth_user_id || String(me.profile.id), email: me.profile.email } as unknown as User));
+        setUser(resolvedUser);
+        setProfile(me.profile);
+        setProfileError(null);
+        return null;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Could not load your staff profile.';
+        setProfile(null);
+        setProfileError(message);
+        setAuthToken(null);
+        setUser(null);
+        await supabase.auth.signOut().catch(() => {});
+        return message;
+      } finally {
+        if (inflightRef.current?.token === token) {
+          inflightRef.current = null;
+        }
+      }
+    })();
+
+    inflightRef.current = { token, promise: work };
+    return work;
   }, []);
 
   const refreshProfile = useCallback(async () => {
@@ -87,18 +116,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return error.message;
     }
     if (!data.session?.access_token) return 'Sign-in did not complete. Please try again.';
-    await applySession(data.session);
-    return null;
+    return applySession(data.session);
+  }, [applySession]);
+
+  const signInWithEmailCode = useCallback(async (email: string, code: string) => {
+    const res = await verifyEmailCode(email, code);
+    if (res.error || !res.session?.access_token) {
+      return res.error || 'Could not verify code.';
+    }
+    return applySession(res.session as unknown as Session);
+  }, [applySession]);
+
+  const resetPassword = useCallback(async (email: string, code: string, newPassword: string) => {
+    const res = await confirmPasswordReset(email, code, newPassword);
+    if (res.error || !res.session?.access_token) {
+      return res.error || 'Could not reset password.';
+    }
+    return applySession(res.session as unknown as Session);
   }, [applySession]);
 
   const signUp = useCallback(async (email: string, password: string) => {
     const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
     if (error) return error.message;
-    if (data.session) await applySession(data.session);
+    if (data.session) return applySession(data.session);
     return null;
   }, [applySession]);
 
   const signOut = useCallback(async () => {
+    inflightRef.current = null;
     await supabase.auth.signOut();
     setAuthToken(null);
     setUser(null);
@@ -115,6 +160,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         profileError,
         signIn,
+        signInWithEmailCode,
+        resetPassword,
         signUp,
         signOut,
         refreshProfile,

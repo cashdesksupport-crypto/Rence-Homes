@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Plus, Trash2, KeyRound, ShieldCheck, ShieldOff, UserCog, Phone } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { Plus, Trash2, KeyRound, ShieldCheck, ShieldOff, UserCog, Phone, Search } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { Role, StaffProfile } from '../../lib/types';
 import { useAuth } from '../../contexts/AuthContext';
@@ -21,6 +21,8 @@ export default function TeamPage() {
   const isDev = profile?.role === 'dev';
   const assignableRoles = isDev ? DEV_ASSIGNABLE_ROLES : ADMIN_ASSIGNABLE_ROLES;
   const [addOpen, setAddOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
   const [form, setForm] = useState<{ name: string; email: string; phone: string; role: Role; password: string; can_view_all_clients: boolean }>({
     name: '',
     email: '',
@@ -74,6 +76,11 @@ export default function TeamPage() {
     }, 'Team member added.');
   };
 
+  const teamRows = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return (data || []).filter((s) => (roleFilter === 'all' || s.role === roleFilter) && (!term || `${s.name} ${s.email} ${s.secondary_email ?? ''} ${s.phone ?? ''}`.toLowerCase().includes(term)));
+  }, [data, q, roleFilter]);
+
   return (
     <>
       <PageHeader
@@ -103,10 +110,20 @@ export default function TeamPage() {
           </Button>
         }
       />
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative sm:w-72">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email or phone" className="pl-9" aria-label="Search team" />
+        </div>
+        <Select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="sm:w-44" aria-label="Filter by role">
+          <option value="all">All roles</option>
+          {ALL_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+        </Select>
+      </div>
       {loading && <Spinner label="Loading team…" />}
       {error && <ErrorState message={error} onRetry={reload} />}
-      {!loading && !error && !(data || []).length && <EmptyState title="No team members" />}
-      {!loading && !error && (data || []).length > 0 && (
+      {!loading && !error && !teamRows.length && <EmptyState title="No team members" message={data?.length ? 'Nothing matches these filters.' : undefined} />}
+      {!loading && !error && teamRows.length > 0 && (
         <DataTable>
           <thead>
             <tr>
@@ -116,11 +133,11 @@ export default function TeamPage() {
               <Th>Listings</Th>
               <Th>Clients</Th>
               <Th>Status</Th>
-              <th className="text-right">Actions</th>
+              <Th className="text-right">Actions</Th>
             </tr>
           </thead>
           <tbody>
-            {(data || []).map((s) => {
+            {teamRows.map((s) => {
               const canManageRow = isDev || (s.role !== 'dev' && s.role !== 'admin');
               return (
                 <tr key={s.id} className="border-t border-line">
@@ -136,6 +153,9 @@ export default function TeamPage() {
                           {s.email}
                           {s.phone ? ` · ${s.phone}` : ''}
                         </span>
+                        {s.secondary_email && (
+                          <span className="block text-[11px] text-ink-muted">Alt email: {s.secondary_email}</span>
+                        )}
                       </span>
                     </span>
                   </Td>

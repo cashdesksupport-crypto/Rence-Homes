@@ -26,7 +26,11 @@ function read(): Guard {
 }
 
 function write(g: Guard) {
-  localStorage.setItem(KEY, JSON.stringify(g));
+  try {
+    localStorage.setItem(KEY, JSON.stringify(g));
+  } catch {
+    /* ignore storage errors */
+  }
 }
 
 export function lockSecondsRemaining() {
@@ -54,5 +58,9 @@ export function recordFailure(): number {
 }
 
 export function clearFailures() {
-  localStorage.removeItem(KEY);
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* ignore storage errors */
+  }
 }
