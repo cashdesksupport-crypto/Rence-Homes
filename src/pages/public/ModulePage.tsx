@@ -1,11 +1,19 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Search } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { Listing, ListingType } from '../../lib/types';
 import { useSite } from '../../contexts/SiteContext';
 import { PageHero, Section, SectionHeading, ListingCard, EmptyListings, ComingSoon, fallbackImage } from '../../components/public/shared';
 import { Input, Select } from '../../components/ui';
 import { typeLabel } from '../../lib/constants';
+
+const OTHER_MODULES: { type: ListingType; to: string; label: string; image: string }[] = [
+  { type: 'land', to: '/land', label: 'Land for sale', image: '/images/oltepesi.jpg' },
+  { type: 'house', to: '/houses', label: 'Houses', image: '/images/house-sample.jpg' },
+  { type: 'stay', to: '/short-stays', label: 'Short stays', image: '/images/stay-sample.jpg' },
+  { type: 'car', to: '/car-hire', label: 'Car hire', image: '/images/car-sample.jpg' },
+];
 
 const COPY: Record<Exclude<ListingType, 'land'>, { title: string; description: string; tag: string }> = {
   house: {
@@ -101,6 +109,28 @@ export default function ModulePage({ type }: { type: ListingType }) {
             </button>
           </div>
         )}
+
+        <div className="mt-14 border-t border-line pt-10">
+          <SectionHeading eyebrow="Also at Rence Homes" title="Browse other categories" />
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {OTHER_MODULES.map((m) => (
+              <Link
+                key={m.to}
+                to={m.to}
+                className={`group relative flex aspect-[16/9] items-end overflow-hidden rounded-xl text-white shadow-card ring-1 transition hover:-translate-y-0.5 hover:shadow-float ${
+                  m.type === type ? 'ring-2 ring-brand-green' : 'ring-line'
+                }`}
+              >
+                <img src={m.image} alt={m.label} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                <div className="absolute inset-0 bg-gradient-to-t from-navy/90 via-navy/40 to-transparent" />
+                <div className="relative flex w-full items-center justify-between p-3.5">
+                  <span className="text-sm font-bold">{m.label}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
       </Section>
     </>
   );

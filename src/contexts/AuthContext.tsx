@@ -76,10 +76,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [applySession]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  const signIn = useCallback(async (identifier: string, password: string) => {
+    const { data, error } = await supabase.auth.signInWithPassword({ email: identifier.trim(), password });
     if (error) {
-      if (error.message.toLowerCase().includes('invalid login credentials')) return 'Incorrect email or password.';
+      if (error.message.toLowerCase().includes('invalid login credentials')) return 'Incorrect email/phone or password.';
       if (error.message.toLowerCase().includes('email not confirmed')) return 'Please confirm your email address before signing in.';
       return error.message;
     }

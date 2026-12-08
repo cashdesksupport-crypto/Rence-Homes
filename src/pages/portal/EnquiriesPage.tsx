@@ -112,7 +112,7 @@ export default function EnquiriesPage() {
                     {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                   </Select>
                   {can(role, 'assignAgents') && (
-                    <Select value={e.agent_id ?? ''} onChange={(ev) => update(e, { agent_id: Number(ev.target.value) }, 'Enquiry assigned. The agent has been notified.')} aria-label="Assigned agent" disabled={busyId === e.id}>
+                    <Select value={e.agent_id ?? ''} onChange={(ev) => { if (ev.target.value) update(e, { agent_id: Number(ev.target.value) }, 'Enquiry assigned. The agent has been notified.'); }} aria-label="Assigned agent" disabled={busyId === e.id}>
                       <option value="">Assign to…</option>
                       {staff.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.role})</option>)}
                     </Select>

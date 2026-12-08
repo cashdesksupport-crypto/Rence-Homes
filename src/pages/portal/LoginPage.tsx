@@ -6,7 +6,7 @@ import { Button, Field, Input } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { signInWithGoogle } from '../../lib/googleAuth';
 import { clearFailures, lockSecondsRemaining, recordFailure } from '../../lib/loginGuard';
-import { isValidEmail } from '../../lib/format';
+import { isValidEmail, isValidPhone } from '../../lib/format';
 
 export default function LoginPage() {
   const { signIn, signUp, user, profile } = useAuth();
@@ -40,8 +40,18 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
-    if (!isValidEmail(email)) {
-      setError('Enter a valid email address.');
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setError(mode === 'signup' ? 'Enter a valid email address.' : 'Enter your email address or phone number.');
+      return;
+    }
+    if (mode === 'signup') {
+      if (!isValidEmail(trimmed)) {
+        setError('Enter a valid email address.');
+        return;
+      }
+    } else if (!isValidEmail(trimmed) && !isValidPhone(trimmed)) {
+      setError('Enter a valid email address or phone number.');
       return;
     }
     if (password.length < 8) {
@@ -116,7 +126,7 @@ export default function LoginPage() {
           <h1 className="mt-2 text-2xl font-bold text-ink">{mode === 'signin' ? 'Sign in to your dashboard' : 'Create a staff account'}</h1>
           <p className="mt-1 text-sm text-ink-muted">
             {mode === 'signin'
-              ? 'Use the email an Administrator added to the team. Agents see only their own clients, listings and bookings.'
+              ? 'Use the email or phone number an Administrator added to the team. Agents see only their own clients, listings and bookings.'
               : 'Sign up with the email your Administrator invited. Your account is linked to your staff profile on first sign-in.'}
           </p>
 
@@ -137,8 +147,15 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={submit} className="mt-5 space-y-3.5" noValidate>
-            <Field label="Email" required htmlFor="login-email">
-              <Input id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@rencehomes.co.ke" />
+            <Field label={mode === 'signin' ? 'Email or phone number' : 'Email'} required htmlFor="login-email">
+              <Input
+                id="login-email"
+                type={mode === 'signin' ? 'text' : 'email'}
+                autoComplete={mode === 'signin' ? 'username' : 'email'}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={mode === 'signin' ? 'you@rencehomes.co.ke or 07XX XXX XXX' : 'you@rencehomes.co.ke'}
+              />
             </Field>
             <Field label="Password" required htmlFor="login-password">
               <div className="relative">

@@ -115,7 +115,7 @@ export function Input({ invalid, className = '', ...rest }: InputHTMLAttributes<
 
 export function Select({ invalid, className = '', children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean | null }) {
   return (
-    <select {...rest} className={`${inputClass(invalid)} appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%228%22 viewBox=%220 0 12 8%22><path fill=%22%235B6470%22 d=%22M1.41 0 6 4.58 10.59 0 12 1.41l-6 6-6-6z%22/></svg>')] bg-[length:12px] bg-[right_0.75rem_center] bg-no-repeat pr-9 ${className}`}>
+    <select {...rest} className={`${inputClass(invalid)} select-caret pr-9 ${className}`}>
       {children}
     </select>
   );

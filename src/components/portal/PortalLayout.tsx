@@ -58,6 +58,7 @@ function NotificationsBell() {
   const { data, loading, reload, setData } = useFetch<Notification[]>('/notifications');
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
   const unread = (data || []).filter((n) => !n.read).length;
 
   useEffect(() => {
@@ -111,8 +112,11 @@ function NotificationsBell() {
                     await put('/notifications', { id: n.id }).catch(() => {});
                     setData((prev) => (prev || []).map((x) => (x.id === n.id ? { ...x, read: true } : x)));
                   }
-                  if (n.link) window.location.assign(n.link);
                   setOpen(false);
+                  if (n.link) {
+                    if (n.link.startsWith('/')) navigate(n.link);
+                    else window.location.assign(n.link);
+                  }
                 }}
                 className={`flex w-full gap-3 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-mist ${n.read ? 'opacity-70' : ''}`}
               >
@@ -164,17 +168,18 @@ function ProfileMenu() {
             <span className="mt-2 inline-flex rounded-full bg-navy/10 px-2 py-0.5 text-[11px] font-semibold text-navy">{ROLE_LABEL[profile.role]}</span>
           </div>
           <div className="p-1">
-            <NavLink to="/" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-mist">
+            <NavLink to="/" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-mist">
               <Home className="h-4 w-4" /> View public website
             </NavLink>
-            {profile.role === 'admin' && (
-              <NavLink to="/portal/settings" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-mist">
+            {(profile.role === 'admin' || profile.role === 'manager') && (
+              <NavLink to="/portal/settings" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-mist">
                 <Settings className="h-4 w-4" /> Company settings
               </NavLink>
             )}
             <button
               type="button"
               onClick={async () => {
+                setOpen(false);
                 await signOut();
                 navigate('/portal/login');
               }}

@@ -45,63 +45,73 @@ function Header() {
 
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : '';
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
     };
   }, [open]);
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `rounded-md px-3 py-2 text-[13px] font-semibold transition-colors lg:px-2.5 xl:px-3 ${isActive ? 'text-navy' : 'text-ink-muted hover:text-navy hover:bg-navy/5'}`;
+    `whitespace-nowrap rounded-md px-3 py-2 text-[13px] font-semibold transition-colors lg:px-2 xl:px-2.5 ${isActive ? 'text-navy' : 'text-ink-muted hover:text-navy hover:bg-navy/5'}`;
 
   return (
-    <header
-      className={`sticky top-0 z-50 w-full bg-white/95 backdrop-blur transition-shadow ${scrolled ? 'shadow-card' : 'border-b border-line'}`}
-    >
-      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <Logo size={42} to="/" />
-        <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Primary">
-          {nav.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="flex items-center gap-2">
-          <a
-            href={waLink(settings.whatsapp, 'Hello Rence Homes, I would like to make an enquiry.')}
-            target="_blank"
-            rel="noreferrer"
-            className="hidden h-10 items-center gap-2 rounded-lg bg-brand-green px-4 text-[13px] font-semibold text-white shadow-sm transition hover:bg-green-deep sm:inline-flex"
-          >
-            <MessageCircle className="h-4 w-4" /> WhatsApp
-          </a>
-          <a
-            href={telLink(settings.phone)}
-            className="hidden h-10 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold text-navy ring-1 ring-line hover:bg-mist md:inline-flex"
-            aria-label={`Call ${settings.phone}`}
-          >
-            <Phone className="h-4 w-4" /> <span className="tabular">{settings.phone}</span>
-          </a>
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-label={open ? 'Close menu' : 'Open menu'}
-            aria-expanded={open}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-navy ring-1 ring-line lg:hidden"
-          >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+    <>
+      <header
+        className={`sticky top-0 z-50 w-full bg-white/95 backdrop-blur transition-shadow ${scrolled ? 'shadow-card' : 'border-b border-line'}`}
+      >
+        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <Logo size={42} to="/" />
+          <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Primary">
+            {nav.map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="flex shrink-0 items-center gap-2">
+            <a
+              href={waLink(settings.whatsapp, 'Hello Rence Homes, I would like to make an enquiry.')}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-brand-green px-4 text-[13px] font-semibold text-white shadow-sm transition hover:bg-green-deep sm:inline-flex"
+            >
+              <MessageCircle className="h-4 w-4" /> WhatsApp
+            </a>
+            <a
+              href={telLink(settings.phone)}
+              className="hidden h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold text-navy ring-1 ring-line hover:bg-mist md:inline-flex"
+              aria-label={`Call ${settings.phone}`}
+            >
+              <Phone className="h-4 w-4" /> <span className="tabular">{settings.phone}</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-label={open ? 'Close menu' : 'Open menu'}
+              aria-expanded={open}
+              aria-controls="mobile-nav-menu"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-navy ring-1 ring-line hover:bg-mist lg:hidden"
+            >
+              {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
 
       {open && (
-        <div className="fixed inset-x-0 bottom-0 top-[72px] z-40 overflow-y-auto bg-white lg:hidden">
+        <div id="mobile-nav-menu" className="fixed inset-x-0 bottom-0 top-[72px] z-40 overflow-y-auto bg-white shadow-float lg:hidden">
           <nav className="mx-auto flex max-w-7xl flex-col px-4 py-4" aria-label="Mobile">
             {nav.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                onClick={() => setOpen(false)}
                 className={({ isActive }) =>
                   `border-b border-line py-3.5 text-[15px] font-semibold ${isActive ? 'text-navy' : 'text-ink'}`
                 }
@@ -128,7 +138,7 @@ function Header() {
           </nav>
         </div>
       )}
-    </header>
+    </>
   );
 }
 

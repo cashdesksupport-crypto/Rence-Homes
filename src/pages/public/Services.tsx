@@ -1,9 +1,17 @@
-import { Landmark, Building2, Search, ClipboardCheck, MapPin, FileCheck2, Handshake, PhoneCall, MessageCircle, CheckCircle2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Landmark, Building2, Search, MapPin, FileCheck2, Handshake, PhoneCall, MessageCircle, CheckCircle2, Home as HomeIcon, BedDouble, Car, ArrowRight } from 'lucide-react';
 import { useSite } from '../../contexts/SiteContext';
 import { PageHero, Section, SectionHeading, EnquiryForm } from '../../components/public/shared';
 import { Reveal } from '../../components/Reveal';
 import { Button } from '../../components/ui';
 import { waLink } from '../../lib/links';
+
+const categoryButtons = [
+  { to: '/land', title: 'Land for sale', sub: '50 × 100 plots in Kajiado', image: '/images/oltepesi.jpg', icon: Landmark },
+  { to: '/houses', title: 'Houses', sub: 'Homes for sale & rent', image: '/images/house-sample.jpg', icon: HomeIcon },
+  { to: '/short-stays', title: 'Short stays', sub: 'Furnished apartments', image: '/images/stay-sample.jpg', icon: BedDouble },
+  { to: '/car-hire', title: 'Car hire', sub: 'Insured 4x4 SUVs & drivers', image: '/images/car-sample.jpg', icon: Car },
+];
 
 const services = [
   {
@@ -40,7 +48,28 @@ export default function Services() {
   const { settings } = useSite();
   return (
     <>
-      <PageHero eyebrow="Services" title="Three ways we help you with property" description="Land sales, commercial property management and property consultancy — delivered by one Nairobi-based team." image="/images/consultancy.jpg" />
+      <PageHero eyebrow="Services" title="Three ways we help you with property" description="Land sales, commercial property management and property consultancy — plus houses, short stays and car hire." image="/images/consultancy.jpg" />
+
+      <Section className="pt-12">
+        <SectionHeading eyebrow="Direct booking pages" title="Browse properties, stays & vehicles" />
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {categoryButtons.map((c) => (
+            <Link key={c.to} to={c.to} className="group relative flex aspect-[16/10] flex-col justify-end overflow-hidden rounded-xl bg-navy text-white shadow-card ring-1 ring-line transition hover:-translate-y-0.5 hover:shadow-float">
+              <img src={c.image} alt={c.title} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+              <div className="absolute inset-0 bg-gradient-to-t from-navy/95 via-navy/45 to-transparent" />
+              <div className="relative flex items-end justify-between gap-2 p-4">
+                <div>
+                  <p className="text-[11px] font-medium text-emerald-300">{c.sub}</p>
+                  <p className="text-base font-bold">{c.title}</p>
+                </div>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/20 backdrop-blur group-hover:bg-brand-green">
+                  <ArrowRight className="h-4 w-4" />
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </Section>
 
       <Section className="py-12 sm:py-16">
         <div className="space-y-10">

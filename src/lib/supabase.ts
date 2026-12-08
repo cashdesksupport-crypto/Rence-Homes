@@ -60,7 +60,7 @@ const localAuth = {
     const res = await fetch('/api/auth/signin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ identifier: email, email, password }),
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) {

@@ -26,7 +26,7 @@ import viewings from './api/viewings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const isProd = process.env.NODE_ENV === 'production';
+const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
 
 async function startServer() {
   const app = express();
@@ -38,10 +38,12 @@ async function startServer() {
 
   // Local auth routes used when Supabase remote env vars are absent
   app.post('/api/auth/signin', async (req, res) => {
-    const { email, password } = req.body || {};
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const { email, identifier, password } = req.body || {};
+    const loginId = String(identifier ?? email ?? '').trim();
+    const { data, error } = await supabase.auth.signInWithPassword({ email: loginId, password });
     if (error || !data?.session) {
-      return res.status(401).json({ error: error?.message || 'Invalid login credentials' });
+      const msg = error?.message || 'Invalid login credentials';
+      return res.status(msg.toLowerCase().includes('disabled') ? 403 : 401).json({ error: msg });
     }
     return res.json({ user: data.user, session: data.session });
   });
@@ -80,18 +82,26 @@ async function startServer() {
   app.all('/api/upload', upload);
   app.all('/api/viewings', viewings);
 
+  let servedByVite = false;
   if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
+    try {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+      servedByVite = true;
+    } catch {
+      servedByVite = false;
+    }
+  }
+  if (!servedByVite) {
     const distDir = path.join(__dirname, 'dist');
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+      return res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 

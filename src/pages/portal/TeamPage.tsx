@@ -60,7 +60,7 @@ export default function TeamPage() {
           <tbody>
             {(data || []).map((s) => (
               <tr key={s.id} className="border-t border-line">
-                <Td><span className="flex items-center gap-2"><Avatar name={s.name} size={30} /><span><span className="block font-semibold text-ink">{s.name}{s.id === profile?.id && <span className="ml-1.5 text-xs font-normal text-ink-muted">(you)</span>}</span><span className="block text-xs text-ink-muted">{s.email}</span></span></span></Td>
+                <Td><span className="flex items-center gap-2"><Avatar name={s.name} size={30} /><span><span className="block font-semibold text-ink">{s.name}{s.id === profile?.id && <span className="ml-1.5 text-xs font-normal text-ink-muted">(you)</span>}</span><span className="block text-xs text-ink-muted">{s.email}{s.phone ? ` · ${s.phone}` : ''}</span></span></span></Td>
                 <Td><Select value={s.role} aria-label="Role" className="h-9 w-32 text-xs" disabled={s.id === profile?.id} onChange={(e) => run(() => put('/staff', { id: s.id, action: 'role', role: e.target.value }), 'Role updated.')}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</Select></Td>
                 <Td className="tabular">{s.listings ?? 0}</Td><Td className="tabular">{s.clients ?? 0}</Td>
                 <Td><StatusPill status={s.status === 'active' ? 'active' : s.status === 'invited' ? 'pending' : 'archived'} /></Td>
@@ -78,7 +78,7 @@ export default function TeamPage() {
         <form id="add-staff" onSubmit={add} className="grid gap-3.5 sm:grid-cols-2">
           <Field label="Full name" required error={errors.name} htmlFor="sf-name"><Input id="sf-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} invalid={!!errors.name} /></Field>
           <Field label="Email" required error={errors.email} htmlFor="sf-email"><Input id="sf-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} invalid={!!errors.email} /></Field>
-          <Field label="Phone" htmlFor="sf-phone"><Input id="sf-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+          <Field label="Phone" htmlFor="sf-phone"><Input id="sf-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="07XX XXX XXX" /></Field>
           <Field label="Role" htmlFor="sf-role"><Select id="sf-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</Select></Field>
           <Field label="Initial password" required error={errors.password} htmlFor="sf-pw" className="sm:col-span-2"><Input id="sf-pw" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} invalid={!!errors.password} /></Field>
         </form>

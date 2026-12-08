@@ -73,7 +73,9 @@ export default function App() {
                 <Route path="/land" element={<Land />} />
                 <Route path="/houses" element={<ModulePage type="house" />} />
                 <Route path="/short-stays" element={<ModulePage type="stay" />} />
+                <Route path="/shortstays" element={<Navigate to="/short-stays" replace />} />
                 <Route path="/car-hire" element={<ModulePage type="car" />} />
+                <Route path="/carhire" element={<Navigate to="/car-hire" replace />} />
                 <Route path="/listing/:id" element={<ListingDetail />} />
                 <Route path="/projects" element={<Projects />} />
                 <Route path="/portfolio" element={<Portfolio />} />

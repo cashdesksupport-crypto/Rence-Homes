@@ -317,7 +317,7 @@ function createSeedData() {
         status: 'published',
         agent_id: 2,
         created_by: 1,
-        is_sample: true,
+        is_sample: false,
         created_at: '2026-11-10T08:00:00.000Z',
         updated_at: '2026-12-01T10:00:00.000Z',
       },
@@ -342,7 +342,7 @@ function createSeedData() {
         status: 'published',
         agent_id: 2,
         created_by: 1,
-        is_sample: true,
+        is_sample: false,
         created_at: '2026-11-12T08:00:00.000Z',
         updated_at: '2026-12-01T10:00:00.000Z',
       },
@@ -379,9 +379,96 @@ function createSeedData() {
         status: 'published',
         agent_id: 3,
         created_by: 1,
-        is_sample: true,
+        is_sample: false,
         created_at: '2026-11-15T08:00:00.000Z',
         updated_at: '2026-12-01T10:00:00.000Z',
+      },
+      {
+        id: 10,
+        ref: 'RH-HSE-0010',
+        type: 'house',
+        title: '3-Bed Apartment for Rent, Kilimani',
+        location: 'Kilimani, Nairobi',
+        description: 'Spacious three-bedroom apartment with balcony, fitted kitchen, lift access, backup generator and two dedicated parking bays.',
+        price: 85000,
+        show_price: true,
+        deal: 'rent',
+        furnished: false,
+        bedrooms: 3,
+        bathrooms: 2,
+        features: ['Backup generator', 'High-speed lifts', '24-hour security', 'Two parking bays'],
+        photos: ['/images/commercial.jpg'],
+        lat: -1.2912,
+        lng: 36.7865,
+        map_link: 'https://www.google.com/maps?q=-1.2912,36.7865',
+        status: 'published',
+        agent_id: 2,
+        created_by: 1,
+        is_sample: false,
+        created_at: '2026-11-18T08:00:00.000Z',
+        updated_at: '2026-12-02T10:00:00.000Z',
+      },
+      {
+        id: 11,
+        ref: 'RH-STAY-0011',
+        type: 'stay',
+        title: '1-Bed Furnished Garden Suite, Kileleshwa',
+        location: 'Kileleshwa, Nairobi',
+        description: 'Quiet ground-floor furnished suite with courtyard terrace, smart TV, high-speed Wi-Fi and housekeeping twice a week.',
+        nightly_rate: 4800,
+        min_nights: 1,
+        max_guests: 2,
+        bedrooms: 1,
+        furnishing: 'Fully furnished',
+        blocked_dates: [],
+        features: ['Wi-Fi', 'Housekeeping', 'Courtyard terrace', 'Secure parking'],
+        photos: ['/images/stay-sample.jpg'],
+        lat: -1.2815,
+        lng: 36.7824,
+        map_link: 'https://www.google.com/maps?q=-1.2815,36.7824',
+        status: 'published',
+        agent_id: 2,
+        created_by: 1,
+        is_sample: false,
+        created_at: '2026-11-20T08:00:00.000Z',
+        updated_at: '2026-12-02T10:00:00.000Z',
+      },
+      {
+        id: 12,
+        ref: 'RH-CAR-0012',
+        type: 'car',
+        title: 'Toyota RAV4 Hybrid SUV (5 seats)',
+        location: 'Nairobi',
+        description: 'Comfortable five-seat automatic SUV suited for Nairobi corporate errands, airport transfers and weekend getaways.',
+        daily_rate: 7500,
+        make: 'Toyota',
+        model: 'RAV4 Hybrid',
+        year: 2021,
+        reg_no: 'KDF 914M',
+        seats: 5,
+        transmission: 'Automatic',
+        fuel: 'Hybrid Petrol',
+        current_mileage: 54200,
+        next_service_mileage: 60000,
+        next_service_date: '2027-02-10',
+        insurer: 'Jubilee Insurance',
+        policy_no: 'JB/2026/44190',
+        insurance_expiry: '2027-08-15',
+        driver_name: 'David Kipkemoi',
+        driver_phone: '0719 555 444',
+        driver_licence: 'DL-772310',
+        driver_licence_expiry: '2027-11-20',
+        features: ['5 seats', 'Automatic', 'Fuel-efficient hybrid', 'Chauffeur included'],
+        photos: ['/images/car-sample.jpg'],
+        lat: -1.2921,
+        lng: 36.8219,
+        map_link: 'https://www.google.com/maps?q=-1.2921,36.8219',
+        status: 'published',
+        agent_id: 3,
+        created_by: 1,
+        is_sample: false,
+        created_at: '2026-11-22T08:00:00.000Z',
+        updated_at: '2026-12-02T10:00:00.000Z',
       },
     ],
     clients: [
@@ -873,6 +960,14 @@ class QueryBuilder {
 
 const uploadsDir = path.resolve(process.cwd(), 'uploads');
 
+function normalizePhone(val) {
+  const digits = String(val || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10 && digits.startsWith('0')) return `254${digits.slice(1)}`;
+  if (digits.length === 9 && (digits.startsWith('7') || digits.startsWith('1'))) return `254${digits}`;
+  return digits;
+}
+
 const mockSupabase = {
   from(tableName) {
     return new QueryBuilder(tableName);
@@ -884,14 +979,27 @@ const mockSupabase = {
       return { data: { user }, error: null };
     },
     async signInWithPassword({ email, password }) {
-      const norm = String(email || '').trim().toLowerCase();
-      const staff = state.tables.staff.find((s) => s.email.toLowerCase() === norm);
+      const raw = String(email || '').trim();
+      const normEmail = raw.toLowerCase();
+      const normPhone = normalizePhone(raw);
+      const isEmailAttempt = raw.includes('@');
+
+      const candidates = state.tables.staff.filter((s) => {
+        if (s.email && s.email.toLowerCase() === normEmail) return true;
+        if (!isEmailAttempt && normPhone.length >= 9 && s.phone && normalizePhone(s.phone) === normPhone) return true;
+        return false;
+      });
+
+      const staff =
+        candidates.find((s) => s.auth_user_id && state.passwords.get(s.auth_user_id) === password && s.status !== 'disabled') ||
+        candidates.find((s) => s.auth_user_id && state.passwords.get(s.auth_user_id) === password) ||
+        null;
+
       if (!staff || !staff.auth_user_id) {
         return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } };
       }
-      const expected = state.passwords.get(staff.auth_user_id);
-      if (!expected || expected !== password) {
-        return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } };
+      if (staff.status === 'disabled') {
+        return { data: { user: null, session: null }, error: { message: 'This account has been disabled. Contact your Administrator.' } };
       }
       const user = { id: staff.auth_user_id, email: staff.email };
       const access_token = makeToken(user);

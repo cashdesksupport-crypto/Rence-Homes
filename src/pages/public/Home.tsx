@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, MapPin, MessageCircle, Phone, ShieldCheck, Building2, Search, Landmark } from 'lucide-react';
+import { ArrowRight, BadgeCheck, MapPin, MessageCircle, Phone, ShieldCheck, Building2, Search, Landmark, Home as HomeIcon, BedDouble, Car } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { Listing, Project } from '../../lib/types';
 import { useSite } from '../../contexts/SiteContext';
@@ -7,6 +7,41 @@ import { waLink, telLink } from '../../lib/links';
 import { Reveal } from '../../components/Reveal';
 import { Section, SectionHeading, ListingCard, ProjectCard } from '../../components/public/shared';
 
+
+const categories = [
+  {
+    icon: Landmark,
+    title: 'Land for sale',
+    subtitle: '50 × 100 plots · Ready titles',
+    image: '/images/oltepesi.jpg',
+    to: '/land',
+    cta: 'Browse land',
+  },
+  {
+    icon: HomeIcon,
+    title: 'Houses',
+    subtitle: 'Homes for sale & rent',
+    image: '/images/house-sample.jpg',
+    to: '/houses',
+    cta: 'Browse houses',
+  },
+  {
+    icon: BedDouble,
+    title: 'Short stays',
+    subtitle: 'Furnished suites · Nightly rates',
+    image: '/images/stay-sample.jpg',
+    to: '/short-stays',
+    cta: 'Browse short stays',
+  },
+  {
+    icon: Car,
+    title: 'Car hire',
+    subtitle: 'Insured 4x4 SUVs · Daily rates',
+    image: '/images/car-sample.jpg',
+    to: '/car-hire',
+    cta: 'Browse car hire',
+  },
+];
 
 const services = [
   {
@@ -42,6 +77,7 @@ const trust = [
 export default function Home() {
   const { settings } = useSite();
   const { data: featured, loading } = useFetch<Listing[]>('/public/listings?type=land&limit=3');
+  const { data: moduleListings, loading: loadingModules } = useFetch<Listing[]>('/public/listings?type=house,stay,car&limit=3');
   const { data: projects } = useFetch<Project[]>('/public/projects?kind=land_project');
   const { data: portfolio } = useFetch<Project[]>('/public/projects?kind=portfolio');
 
@@ -57,8 +93,7 @@ export default function Home() {
             Matching Value With Your Needs.
           </h1>
           <p className="fade-up mt-5 max-w-xl text-base leading-relaxed text-white/85 sm:text-lg">
-            Discover who we are. Land you can trust in Oltepesi, Kitengela Phase 3 and Kiserian — with title deeds, exact map
-            pins and a team that answers the phone.
+            Discover who we are. Land you can trust in Oltepesi, Kitengela Phase 3 and Kiserian, plus houses, furnished short stays and reliable car hire.
           </p>
           <div className="fade-up mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
@@ -101,6 +136,39 @@ export default function Home() {
           ))}
         </Section>
       </div>
+
+      {/* Category image buttons */}
+      <Section className="pt-14 sm:pt-16">
+        <SectionHeading eyebrow="Explore Rence Homes" title="Land, houses, short stays & car hire" description="Choose a category below to browse verified listings, rates and direct booking options." />
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {categories.map((cat, i) => (
+            <Reveal key={cat.to} delay={i * 60}>
+              <Link
+                to={cat.to}
+                className="group relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-2xl bg-navy text-white shadow-card ring-1 ring-line transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float"
+              >
+                <img
+                  src={cat.image}
+                  alt={cat.title}
+                  loading="lazy"
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-navy/95 via-navy/45 to-navy/10" />
+                <span className="absolute left-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-lg bg-white/95 text-brand-green shadow-sm">
+                  <cat.icon className="h-4 w-4" />
+                </span>
+                <div className="relative p-4">
+                  <p className="text-xs font-medium text-emerald-300">{cat.subtitle}</p>
+                  <h3 className="mt-0.5 text-lg font-bold leading-tight">{cat.title}</h3>
+                  <span className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur transition group-hover:bg-brand-green">
+                    {cat.cta} <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </Link>
+            </Reveal>
+          ))}
+        </div>
+      </Section>
 
       {/* Services */}
       <Section className="py-16 sm:py-20">
@@ -147,6 +215,25 @@ export default function Home() {
               New plots are being verified. Send us a WhatsApp message to hear about them first.
             </div>
           )}
+
+          {/* Houses, short stays & car hire preview */}
+          <div className="mt-14 border-t border-line pt-12">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <SectionHeading eyebrow="Homes, stays & fleet" title="Houses, short stays and car hire" description="Explore residential homes, furnished apartments and insured chauffeur-driven SUVs." />
+              <div className="flex flex-wrap gap-3 text-sm font-semibold">
+                <Link to="/houses" className="text-navy hover:text-brand-green">Houses →</Link>
+                <Link to="/short-stays" className="text-navy hover:text-brand-green">Short stays →</Link>
+                <Link to="/car-hire" className="text-navy hover:text-brand-green">Car hire →</Link>
+              </div>
+            </div>
+            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {loadingModules &&
+                [0, 1, 2].map((i) => (
+                  <div key={i} className="skeleton h-[360px]" />
+                ))}
+              {!loadingModules && (moduleListings || []).map((listing) => <ListingCard key={listing.id} listing={listing} />)}
+            </div>
+          </div>
         </Section>
       </div>
 
