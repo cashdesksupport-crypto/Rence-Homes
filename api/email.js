@@ -114,7 +114,7 @@ export async function sendEmail({ to, subject, html, text }) {
     const rawMsg = String(error.message || error.name || 'Resend rejected the email request.');
     if (/only send testing emails to your own email address/i.test(rawMsg)) {
       throw new Error(
-        `${rawMsg} To deliver sign-in codes directly to charlescanva555@gmail.com and rencehomeslimited@gmail.com, verify your sending domain in Resend (resend.com/domains) and set RESEND_FROM_EMAIL to an address on that domain.`,
+        `${rawMsg} To deliver sign-in codes directly to all staff emails (such as rencehomesltd@gmail.com, rencehomeslimited@gmail.com, and charlescanva555@gmail.com), verify your sending domain in Resend (resend.com/domains) and set RESEND_FROM_EMAIL to an address on that domain.`,
       );
     }
     throw new Error(rawMsg);

@@ -44,6 +44,7 @@ function createSeedData() {
         auth_user_id: 'auth-company-admin-8',
         name: 'Rence Homes Limited (Admin)',
         email: 'rencehomeslimited@gmail.com',
+        secondary_email: 'rencehomesltd@gmail.com',
         phone: '0700 288825',
         role: 'admin',
         status: 'active',
@@ -840,6 +841,15 @@ function initState() {
       passwords.set(primary.auth_user_id, hashPassword('p1Admin@renceltd'));
     }
   }
+  const companyAdmin = tables.staff.find((s) => s.auth_user_id === 'auth-company-admin-8' || s.id === 8);
+  if (companyAdmin) {
+    companyAdmin.role = companyAdmin.role || 'admin';
+    companyAdmin.status = companyAdmin.status || 'active';
+    if (!companyAdmin.email) companyAdmin.email = 'rencehomeslimited@gmail.com';
+    if (!companyAdmin.secondary_email) companyAdmin.secondary_email = 'rencehomesltd@gmail.com';
+    if (!companyAdmin.phone) companyAdmin.phone = '0700 288825';
+    companyAdmin.can_view_all_clients = true;
+  }
   for (const seedStaff of seed.staff) {
     const exists = tables.staff.some(
       (s) => s.auth_user_id === seedStaff.auth_user_id || s.email?.toLowerCase() === seedStaff.email.toLowerCase(),
@@ -866,31 +876,45 @@ const g = globalThis;
 if (!g.__RENCE_MOCK_DB__) {
   g.__RENCE_MOCK_DB__ = initState();
 }
+if (!g.__RENCE_SIGNING_KEY__) {
+  g.__RENCE_SIGNING_KEY__ = process.env.JWT_SECRET || process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+}
 
 const state = g.__RENCE_MOCK_DB__;
+const SIGNING_KEY = g.__RENCE_SIGNING_KEY__;
 
 function clone(v) {
   return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
 }
 
+function signPayload(payloadB64) {
+  return crypto.createHmac('sha256', SIGNING_KEY).update(payloadB64).digest('base64url');
+}
+
 function makeToken(user) {
-  const payload = Buffer.from(JSON.stringify({ sub: user.id, email: user.email, iat: Date.now() })).toString('base64url');
-  return `mock.${payload}.${crypto.randomBytes(8).toString('hex')}`;
+  const payload = Buffer.from(
+    JSON.stringify({ sub: user.id, email: user.email, iat: Date.now(), jti: crypto.randomBytes(8).toString('hex') }),
+  ).toString('base64url');
+  return `rh.${payload}.${signPayload(payload)}`;
 }
 
 function parseToken(token) {
   if (!token) return null;
-  if (state.tokens.has(token)) return state.tokens.get(token);
   const parts = String(token).split('.');
-  if (parts.length === 3 && parts[0] === 'mock') {
-    try {
-      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-      if (payload?.sub && payload?.email) {
-        return { id: payload.sub, email: payload.email };
-      }
-    } catch {
-      return null;
+  if (parts.length !== 3 || parts[0] !== 'rh') return null;
+  const [, payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) return null;
+  try {
+    const expected = signPayload(payloadB64);
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (payload?.sub && payload?.email) {
+      return { id: payload.sub, email: payload.email };
     }
+  } catch {
+    return null;
   }
   return null;
 }
@@ -1144,9 +1168,37 @@ const uploadsDir = path.resolve(process.cwd(), 'uploads');
 function normalizePhone(val) {
   const digits = String(val || '').replace(/\D/g, '');
   if (!digits) return '';
+  if (digits.length === 13 && digits.startsWith('2540')) return `254${digits.slice(4)}`;
   if (digits.length === 10 && digits.startsWith('0')) return `254${digits.slice(1)}`;
   if (digits.length === 9 && (digits.startsWith('7') || digits.startsWith('1'))) return `254${digits}`;
   return digits;
+}
+
+function findStaffCandidates(rawIdentifier) {
+  const raw = String(rawIdentifier || '').trim();
+  const normEmail = raw.toLowerCase();
+  const normPhone = normalizePhone(raw);
+  const isEmailAttempt = raw.includes('@');
+
+  const direct = state.tables.staff.filter((s) => {
+    const email = String(s.email || '').trim().toLowerCase();
+    const secondary = String(s.secondary_email || '').trim().toLowerCase();
+    if (isEmailAttempt) {
+      return (email && email === normEmail) || (secondary && secondary === normEmail);
+    }
+    if (normPhone.length >= 9 && s.phone && normalizePhone(s.phone) === normPhone) return true;
+    return false;
+  });
+  if (direct.length > 0 || !isEmailAttempt) return direct;
+
+  const settings = state.tables.settings?.[0];
+  const companyEmails = [settings?.email, settings?.listings_email]
+    .map((v) => String(v || '').trim().toLowerCase())
+    .filter(Boolean);
+  if (companyEmails.includes(normEmail)) {
+    return state.tables.staff.filter((s) => s.role === 'admin' || s.role === 'dev');
+  }
+  return [];
 }
 
 const mockSupabase = {
@@ -1160,32 +1212,42 @@ const mockSupabase = {
       return { data: { user }, error: null };
     },
     async signInWithPassword({ email, password }) {
-      const raw = String(email || '').trim();
-      const normEmail = raw.toLowerCase();
-      const normPhone = normalizePhone(raw);
-      const isEmailAttempt = raw.includes('@');
+      const pw = typeof password === 'string' ? password : '';
+      const candidates = findStaffCandidates(email);
 
-      const candidates = state.tables.staff.filter((s) => {
-        if (s.email && s.email.toLowerCase() === normEmail) return true;
-        if (s.secondary_email && s.secondary_email.toLowerCase() === normEmail) return true;
-        if (!isEmailAttempt && normPhone.length >= 9 && s.phone && normalizePhone(s.phone) === normPhone) return true;
-        return false;
-      });
+      const matchedNoPassword = candidates.find(
+        (s) => s.status !== 'disabled' && (!s.auth_user_id || !state.passwords.get(s.auth_user_id)),
+      );
 
       const staff =
-        candidates.find((s) => s.auth_user_id && verifyPassword(password, state.passwords.get(s.auth_user_id)) && s.status !== 'disabled') ||
-        candidates.find((s) => s.auth_user_id && verifyPassword(password, state.passwords.get(s.auth_user_id))) ||
+        candidates.find((s) => s.auth_user_id && verifyPassword(pw, state.passwords.get(s.auth_user_id)) && s.status !== 'disabled') ||
+        candidates.find((s) => s.auth_user_id && verifyPassword(pw, state.passwords.get(s.auth_user_id))) ||
         null;
 
-      if (!staff || !staff.auth_user_id) {
-        return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } };
+      if (!staff) {
+        // Equalize timing for unknown/missing password hashes
+        verifyPassword(pw, hashPassword('dummy-timing-guard'));
+        if (matchedNoPassword) {
+          return {
+            data: { user: null, session: null },
+            error: {
+              code: 'NEEDS_PASSWORD_SETUP',
+              message: 'Your account has no password yet. Tap Create account, or use Email code.',
+            },
+          };
+        }
+        return { data: { user: null, session: null }, error: { message: 'Incorrect email/phone or password.' } };
       }
       if (staff.status === 'disabled') {
         return { data: { user: null, session: null }, error: { message: 'This account has been disabled. Contact Dev & Maintenance or an Administrator.' } };
       }
+      if (staff.status === 'invited') {
+        staff.status = 'active';
+        persistState(state);
+      }
       const storedPw = state.passwords.get(staff.auth_user_id);
       if (storedPw && !storedPw.startsWith(HASH_PREFIX)) {
-        state.passwords.set(staff.auth_user_id, hashPassword(password));
+        state.passwords.set(staff.auth_user_id, hashPassword(pw));
         persistState(state);
       }
       const user = { id: staff.auth_user_id, email: staff.email };
@@ -1196,16 +1258,47 @@ const mockSupabase = {
         error: null,
       };
     },
+    hasPassword(authUserId) {
+      return Boolean(authUserId && state.passwords.get(authUserId));
+    },
     async signUp({ email, password }) {
       const norm = String(email || '').trim().toLowerCase();
-      const existing = state.tables.staff.find((s) => s.email.toLowerCase() === norm && s.auth_user_id);
-      if (existing) {
-        return { data: { user: null, session: null }, error: { message: 'User already registered.' } };
+      const pw = typeof password === 'string' ? password : '';
+      const staff = state.tables.staff.find(
+        (s) =>
+          String(s.email || '').trim().toLowerCase() === norm ||
+          String(s.secondary_email || '').trim().toLowerCase() === norm,
+      );
+      if (!staff) {
+        return {
+          data: { user: null, session: null },
+          error: { message: 'This email is not registered on the team. Ask Dev & Maintenance or an Administrator to add you in Team first.' },
+        };
       }
-      const uid = `auth-${crypto.randomUUID()}`;
-      state.passwords.set(uid, hashPassword(password));
+      if (staff.status === 'disabled') {
+        return {
+          data: { user: null, session: null },
+          error: { message: 'This account has been disabled. Contact Dev & Maintenance or an Administrator.' },
+        };
+      }
+      if (staff.auth_user_id && state.passwords.get(staff.auth_user_id)) {
+        return {
+          data: { user: null, session: null },
+          error: { message: 'This account is already registered. Sign in with your password, or use Forgot password / Email code.' },
+        };
+      }
+      if (pw.length < 8) {
+        return { data: { user: null, session: null }, error: { message: 'Choose a password of at least 8 characters.' } };
+      }
+      if (Buffer.byteLength(pw, 'utf8') > 72) {
+        return { data: { user: null, session: null }, error: { message: 'Password is too long (maximum 72 bytes).' } };
+      }
+      const uid = staff.auth_user_id || `auth-${crypto.randomUUID()}`;
+      staff.auth_user_id = uid;
+      staff.status = 'active';
+      state.passwords.set(uid, hashPassword(pw));
       persistState(state);
-      const user = { id: uid, email: norm };
+      const user = { id: uid, email: staff.email };
       const access_token = makeToken(user);
       state.tokens.set(access_token, user);
       return {
@@ -1215,10 +1308,16 @@ const mockSupabase = {
     },
     async issueSessionForStaff(staff) {
       if (!staff) throw new Error('Staff account not found.');
+      let changed = false;
       if (!staff.auth_user_id) {
         staff.auth_user_id = `auth-${crypto.randomUUID()}`;
-        persistState(state);
+        changed = true;
       }
+      if (staff.status === 'invited') {
+        staff.status = 'active';
+        changed = true;
+      }
+      if (changed) persistState(state);
       const user = { id: staff.auth_user_id, email: staff.email };
       const access_token = makeToken(user);
       state.tokens.set(access_token, user);
@@ -1264,8 +1363,10 @@ const mockSupabase = {
         return { ok: false, error: 'Too many incorrect code attempts. Request a new code.' };
       }
       record.attempts += 1;
-      const incoming = hashCode(String(code || '').trim());
-      if (incoming !== record.codeHash) {
+      const incomingBuf = Buffer.from(hashCode(String(code || '').replace(/\s/g, '')));
+      const storedBuf = Buffer.from(String(record.codeHash || ''));
+      const matched = incomingBuf.length === storedBuf.length && crypto.timingSafeEqual(incomingBuf, storedBuf);
+      if (!matched) {
         persistState(state);
         return { ok: false, error: 'Incorrect verification code.' };
       }
@@ -1283,6 +1384,12 @@ const mockSupabase = {
         }
       }
       return removed;
+    },
+    revokeUserTokens(uid) {
+      if (!uid) return;
+      for (const [tok, usr] of state.tokens.entries()) {
+        if (usr?.id === uid) state.tokens.delete(tok);
+      }
     },
     getDiagnostics() {
       let dbFileBytes = 0;
@@ -1325,14 +1432,25 @@ const mockSupabase = {
         persistState(state);
         return { data: { user: { id: uid, email: norm } }, error: null };
       },
-      async updateUserById(uid, { password }) {
+      async updateUserById(uid, attrs = {}) {
         if (!uid) return { data: null, error: { message: 'Missing user id.' } };
-        state.passwords.set(uid, hashPassword(password));
+        if (attrs.password) {
+          state.passwords.set(uid, hashPassword(attrs.password));
+        }
+        if (attrs.email) {
+          const norm = String(attrs.email).trim().toLowerCase();
+          for (const [tok, usr] of state.tokens.entries()) {
+            if (usr?.id === uid) state.tokens.set(tok, { ...usr, email: norm });
+          }
+        }
         persistState(state);
         return { data: { user: { id: uid } }, error: null };
       },
       async deleteUser(uid) {
         state.passwords.delete(uid);
+        for (const [tok, usr] of state.tokens.entries()) {
+          if (usr?.id === uid) state.tokens.delete(tok);
+        }
         persistState(state);
         return { data: {}, error: null };
       },

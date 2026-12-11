@@ -13,38 +13,12 @@ export interface LocalSession {
 type AuthListener = (event: string, session: LocalSession | null) => void;
 const listeners = new Set<AuthListener>();
 
-const SESSION_STORAGE_KEY = 'rence_portal_session';
-
-function readStoredSession(): LocalSession | null {
-  try {
-    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as LocalSession | null;
-    return parsed?.access_token ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredSession(session: LocalSession | null) {
-  try {
-    if (session?.access_token) {
-      window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-    } else {
-      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-    }
-  } catch {
-    /* ignore storage errors */
-  }
-}
-
-let memorySession: LocalSession | null = readStoredSession();
+let memorySession: LocalSession | null = null;
 let sessionChecked = false;
 
 function setMemorySession(session: LocalSession | null, notify = true) {
   memorySession = session;
   sessionChecked = true;
-  writeStoredSession(session);
   if (!notify) return;
   for (const cb of listeners) {
     try {
@@ -55,12 +29,13 @@ function setMemorySession(session: LocalSession | null, notify = true) {
   }
 }
 
-export async function requestEmailCode(email: string): Promise<{ ok?: boolean; message?: string; error?: string }> {
+export async function requestEmailCode(identifier: string): Promise<{ ok?: boolean; message?: string; error?: string }> {
   try {
     const res = await fetch('/api/auth/email-code/request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim() }),
+      credentials: 'include',
+      body: JSON.stringify({ identifier: identifier.trim(), email: identifier.trim() }),
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) return { error: payload?.error || 'Could not send email sign-in code.' };
@@ -70,12 +45,13 @@ export async function requestEmailCode(email: string): Promise<{ ok?: boolean; m
   }
 }
 
-export async function verifyEmailCode(email: string, code: string): Promise<{ session?: LocalSession; error?: string }> {
+export async function verifyEmailCode(identifier: string, code: string): Promise<{ session?: LocalSession; error?: string }> {
   try {
     const res = await fetch('/api/auth/email-code/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), code: code.trim() }),
+      credentials: 'include',
+      body: JSON.stringify({ identifier: identifier.trim(), email: identifier.trim(), code: code.trim() }),
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok || !payload?.session?.access_token) {
@@ -88,12 +64,13 @@ export async function verifyEmailCode(email: string, code: string): Promise<{ se
   }
 }
 
-export async function requestPasswordReset(email: string): Promise<{ ok?: boolean; message?: string; error?: string }> {
+export async function requestPasswordReset(identifier: string): Promise<{ ok?: boolean; message?: string; error?: string }> {
   try {
     const res = await fetch('/api/auth/password-reset/request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim() }),
+      credentials: 'include',
+      body: JSON.stringify({ identifier: identifier.trim(), email: identifier.trim() }),
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) return { error: payload?.error || 'Could not send reset code.' };
@@ -103,12 +80,17 @@ export async function requestPasswordReset(email: string): Promise<{ ok?: boolea
   }
 }
 
-export async function confirmPasswordReset(email: string, code: string, newPassword: string): Promise<{ session?: LocalSession; message?: string; error?: string }> {
+export async function confirmPasswordReset(
+  identifier: string,
+  code: string,
+  newPassword: string,
+): Promise<{ session?: LocalSession; message?: string; error?: string }> {
   try {
     const res = await fetch('/api/auth/password-reset/confirm', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), code: code.trim(), newPassword }),
+      credentials: 'include',
+      body: JSON.stringify({ identifier: identifier.trim(), email: identifier.trim(), code: code.trim(), newPassword }),
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok || !payload?.session?.access_token) {
@@ -121,26 +103,48 @@ export async function confirmPasswordReset(email: string, code: string, newPassw
   }
 }
 
+export async function activateInvitedAccount(
+  email: string,
+  password: string,
+  code?: string,
+): Promise<{ session?: LocalSession; needsCode?: boolean; message?: string; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ email: email.trim(), password, ...(code ? { code: code.trim() } : {}) }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { error: payload?.error || 'Could not create account.' };
+    }
+    if (payload?.needsCode) {
+      return { needsCode: true, message: payload?.message };
+    }
+    if (payload?.session?.access_token) {
+      setMemorySession(payload.session);
+      return { session: payload.session, message: payload?.message };
+    }
+    return { error: 'Account activation did not return a session.' };
+  } catch {
+    return { error: 'Could not reach the sign-in server.' };
+  }
+}
+
 const localAuth = {
   async getSession() {
     if (memorySession) {
       sessionChecked = true;
       return { data: { session: memorySession }, error: null };
     }
-    const cached = readStoredSession();
-    if (cached) {
-      memorySession = cached;
-      sessionChecked = true;
-      return { data: { session: cached }, error: null };
-    }
     if (sessionChecked) {
       return { data: { session: null }, error: null };
     }
     try {
-      const res = await fetch('/api/auth/session');
+      const res = await fetch('/api/auth/session', { credentials: 'include' });
       const payload = await res.json().catch(() => ({ session: null }));
       memorySession = payload?.session?.access_token ? (payload.session as LocalSession) : null;
-      writeStoredSession(memorySession);
     } catch {
       memorySession = null;
     }
@@ -165,6 +169,7 @@ const localAuth = {
       res = await fetch('/api/auth/signin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ identifier: email, email, password }),
       });
     } catch {
@@ -174,8 +179,8 @@ const localAuth = {
     if (!res.ok) {
       const msg =
         payload?.error ||
-        (res.status === 401 || res.status === 403 ? 'Invalid login credentials' : `Sign-in server error (${res.status}). Please retry.`);
-      return { data: { user: null, session: null }, error: { message: msg } };
+        (res.status === 401 || res.status === 403 ? 'Incorrect email/phone or password.' : `Sign-in server error (${res.status}). Please retry.`);
+      return { data: { user: null, session: null }, error: { message: msg, code: payload?.code } };
     }
     if (!payload?.session?.access_token) {
       return { data: { user: null, session: null }, error: { message: 'Sign-in response did not include a session.' } };
@@ -184,17 +189,11 @@ const localAuth = {
     return { data: { user: payload.user, session: payload.session }, error: null };
   },
   async signUp({ email, password }: { email: string; password: string }) {
-    const res = await fetch('/api/auth/signup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return { data: { user: null, session: null }, error: { message: payload?.error || 'Could not create account.' } };
+    const res = await activateInvitedAccount(email, password);
+    if (res.error || !res.session) {
+      return { data: { user: null, session: null }, error: { message: res.error || res.message || 'Could not create account.' } };
     }
-    setMemorySession(payload.session);
-    return { data: { user: payload.user, session: payload.session }, error: null };
+    return { data: { user: res.session.user, session: res.session }, error: null };
   },
   async setSession({ access_token, refresh_token }: { access_token: string; refresh_token: string }) {
     const session = { access_token, refresh_token, user: null };
@@ -203,7 +202,7 @@ const localAuth = {
   },
   async signOut() {
     setMemorySession(null);
-    await fetch('/api/auth/signout', { method: 'POST' }).catch(() => {});
+    await fetch('/api/auth/signout', { method: 'POST', credentials: 'include' }).catch(() => {});
     return { error: null };
   },
 };

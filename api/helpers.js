@@ -65,6 +65,7 @@ const ADMIN_ROLES = new Set(['dev', 'admin']);
 export function normalizePhone(p) {
   const digits = String(p ?? '').replace(/\D/g, '');
   if (!digits) return '';
+  if (digits.length === 13 && digits.startsWith('2540')) return `254${digits.slice(4)}`;
   if (digits.length === 10 && digits.startsWith('0')) return `254${digits.slice(1)}`;
   if (digits.length === 9 && (digits.startsWith('7') || digits.startsWith('1'))) return `254${digits}`;
   return digits;
@@ -84,17 +85,20 @@ export async function authenticate(req) {
   profile = byId.data;
 
   if (!profile && user.email) {
-    const email = user.email.toLowerCase();
-    const byEmail = await supabase.from('staff').select('*').eq('email', email).maybeSingle();
+    const email = String(user.email).trim().toLowerCase();
+    const byEmail = await supabase.from('staff').select('*').ilike('email', email).maybeSingle();
     if (byEmail.error) throw byEmail.error;
-    if (byEmail.data) {
-      profile = byEmail.data;
-      if (!profile.auth_user_id) {
-        const patch = { auth_user_id: user.id };
-        if (profile.status === 'invited') patch.status = 'active';
-        const { data: linked } = await supabase.from('staff').update(patch).eq('id', profile.id).select('*').single();
-        if (linked) profile = linked;
-      }
+    profile = byEmail.data;
+    if (!profile) {
+      const bySecondary = await supabase.from('staff').select('*').ilike('secondary_email', email).maybeSingle();
+      if (bySecondary.error) throw bySecondary.error;
+      profile = bySecondary.data;
+    }
+    if (profile && !profile.auth_user_id) {
+      const patch = { auth_user_id: user.id };
+      if (profile.status === 'invited') patch.status = 'active';
+      const { data: linked } = await supabase.from('staff').update(patch).eq('id', profile.id).select('*').single();
+      if (linked) profile = linked;
     }
   }
 
@@ -415,7 +419,7 @@ export const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n *
 
 export function validPhone(p) {
   const s = String(p ?? '').trim();
-  if (!/^[+\d][\d\s()-]{7,17}$/.test(s)) return false;
+  if (!/^[+\d(][\d\s()-]{7,20}$/.test(s)) return false;
   const d = s.replace(/\D/g, '');
   return d.length >= 9 && d.length <= 15;
 }

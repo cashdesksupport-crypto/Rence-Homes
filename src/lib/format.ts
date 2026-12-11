@@ -48,7 +48,7 @@ export const isValidDate = (s: string | null | undefined) =>
 
 export const isValidPhone = (p: string | null | undefined) => {
   const s = String(p ?? '').trim();
-  if (!/^[+\d][\d\s()-]{7,17}$/.test(s)) return false;
+  if (!/^[+\d(][\d\s()-]{7,20}$/.test(s)) return false;
   const digits = s.replace(/\D/g, '');
   return digits.length >= 9 && digits.length <= 15;
 };

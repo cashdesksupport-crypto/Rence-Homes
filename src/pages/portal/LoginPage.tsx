@@ -14,7 +14,7 @@ import {
 type Mode = 'signin' | 'email-code' | 'reset' | 'signup';
 
 export default function LoginPage() {
-  const { signIn, signInWithEmailCode, resetPassword, signUp, user, profile } = useAuth();
+  const { signIn, signInWithEmailCode, resetPassword, activateAccount, user, profile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const reason = (location.state as { reason?: string } | null)?.reason;
@@ -25,6 +25,7 @@ export default function LoginPage() {
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [codeSent, setCodeSent] = useState(false);
+  const [needsSetupPrompt, setNeedsSetupPrompt] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(reason ?? null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -51,15 +52,17 @@ export default function LoginPage() {
     setNotice(null);
     setCodeSent(false);
     setCode('');
+    setNeedsSetupPrompt(false);
   };
 
   const submitPasswordOrSignup = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    setNeedsSetupPrompt(false);
     const trimmed = identifier.trim();
     if (!trimmed) {
-      setError(mode === 'signup' ? 'Enter a valid email address.' : 'Enter your email address or phone number.');
+      setError(mode === 'signup' ? 'Enter your invited staff email address.' : 'Enter your email address or phone number.');
       return;
     }
     if (mode === 'signup') {
@@ -67,13 +70,23 @@ export default function LoginPage() {
         setError('Enter a valid email address.');
         return;
       }
-    } else if (!isValidEmail(trimmed) && !isValidPhone(trimmed)) {
-      setError('Enter a valid email address or phone number.');
-      return;
-    }
-    if (password.length < 8) {
-      setError(mode === 'signup' ? 'Choose a password of at least 8 characters.' : 'Enter your password.');
-      return;
+      if (password.length < 8) {
+        setError('Choose a password of at least 8 characters.');
+        return;
+      }
+      if (codeSent && !/^\d{6}$/.test(code.trim())) {
+        setError('Enter the 6-digit verification code sent to your email.');
+        return;
+      }
+    } else {
+      if (!isValidEmail(trimmed) && !isValidPhone(trimmed)) {
+        setError('Enter a valid email address or phone number.');
+        return;
+      }
+      if (!password) {
+        setError('Enter your password.');
+        return;
+      }
     }
     const remaining = lockSecondsRemaining();
     if (remaining > 0) {
@@ -83,28 +96,33 @@ export default function LoginPage() {
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const err = await signUp(identifier, password);
-        if (err) {
-          setError(err);
+        const res = await activateAccount(trimmed, password, codeSent ? code.trim() : undefined);
+        if (res.error) {
+          setError(res.error);
           return;
         }
-        const { data } = await (await import('../../lib/supabase')).default.auth.getSession();
-        if (data.session) {
-          navigate('/portal', { replace: true });
-        } else {
-          setNotice('Account created. Check your email for confirmation, then sign in.');
-          switchMode('signin');
+        if (res.needsCode) {
+          setCodeSent(true);
+          setNotice(res.message || 'Check your email for the 6-digit verification code.');
+          return;
         }
+        clearFailures();
+        navigate('/portal', { replace: true });
         return;
       }
-      const err = await signIn(identifier, password);
-      if (err) {
+      const res = await signIn(trimmed, password);
+      if (res.error) {
+        if (res.code === 'NEEDS_PASSWORD_SETUP') {
+          setNeedsSetupPrompt(true);
+          setError(res.error);
+          return;
+        }
         const seconds = recordFailure();
         if (seconds) {
           setLockedFor(seconds);
           setError(`Too many incorrect attempts. Login is locked for ${seconds} seconds.`);
         } else {
-          setError(err);
+          setError(res.error);
         }
         return;
       }
@@ -119,15 +137,15 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
-    const email = identifier.trim();
-    if (!isValidEmail(email)) {
-      setError('Enter a valid registered email address.');
+    const trimmed = identifier.trim();
+    if (!trimmed || (!isValidEmail(trimmed) && !isValidPhone(trimmed))) {
+      setError('Enter your registered email address or phone number.');
       return;
     }
     setBusy(true);
     try {
       if (!codeSent) {
-        const res = await requestEmailCode(email);
+        const res = await requestEmailCode(trimmed);
         if (res.error) {
           setError(res.error);
           return;
@@ -140,7 +158,7 @@ export default function LoginPage() {
         setError('Enter the 6-digit code sent to your email.');
         return;
       }
-      const err = await signInWithEmailCode(email, code);
+      const err = await signInWithEmailCode(trimmed, code);
       if (err) {
         setError(err);
         return;
@@ -156,15 +174,15 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
-    const email = identifier.trim();
-    if (!isValidEmail(email)) {
-      setError('Enter your registered staff email address.');
+    const trimmed = identifier.trim();
+    if (!trimmed || (!isValidEmail(trimmed) && !isValidPhone(trimmed))) {
+      setError('Enter your registered email address or phone number.');
       return;
     }
     setBusy(true);
     try {
       if (!codeSent) {
-        const res = await requestPasswordReset(email);
+        const res = await requestPasswordReset(trimmed);
         if (res.error) {
           setError(res.error);
           return;
@@ -181,7 +199,7 @@ export default function LoginPage() {
         setError('Choose a new password of at least 8 characters.');
         return;
       }
-      const err = await resetPassword(email, code, newPassword);
+      const err = await resetPassword(trimmed, code, newPassword);
       if (err) {
         setError(err);
         return;
@@ -190,6 +208,15 @@ export default function LoginPage() {
       navigate('/portal', { replace: true });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleGoogleSignIn = () => {
+    setError(null);
+    setNotice(null);
+    const res = signInWithGoogle('Rence Homes Staff Portal');
+    if (!res.ok && res.error) {
+      setError(res.error);
     }
   };
 
@@ -204,12 +231,12 @@ export default function LoginPage() {
 
   const subtitle =
     mode === 'signin'
-      ? 'Sign in with your registered email address or phone number.'
+      ? 'Sign in with your registered email address or phone number (+254 7XX or 07XX).'
       : mode === 'email-code'
-        ? 'Receive a one-time 6-digit verification code via Resend to your staff email.'
+        ? 'Receive a one-time 6-digit verification code via Resend to your registered staff email.'
         : mode === 'reset'
-          ? 'Verify ownership of your staff email with a 6-digit code and set a new password.'
-          : 'Sign up with the email your Administrator or Dev invited.';
+          ? 'Verify ownership of your staff account with a 6-digit code and set a new password.'
+          : 'Set a password for the email your Administrator or Dev invited.';
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-navy px-4 py-10">
@@ -252,8 +279,29 @@ export default function LoginPage() {
           )}
 
           {error && (
-            <div role="alert" className="mt-4 flex items-start gap-2 rounded-lg bg-danger/5 px-3 py-2.5 text-sm text-danger ring-1 ring-danger/20">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+            <div role="alert" className="mt-4 rounded-lg bg-danger/5 px-3 py-2.5 text-sm text-danger ring-1 ring-danger/20">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+              {needsSetupPrompt && (
+                <div className="mt-2 flex flex-wrap gap-2 pl-6">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signup')}
+                    className="rounded bg-white px-2.5 py-1 text-xs font-semibold text-navy ring-1 ring-line hover:bg-mist"
+                  >
+                    Create account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('email-code')}
+                    className="rounded bg-white px-2.5 py-1 text-xs font-semibold text-navy ring-1 ring-line hover:bg-mist"
+                  >
+                    Use Email code
+                  </button>
+                </div>
+              )}
             </div>
           )}
           {notice && (
@@ -276,17 +324,23 @@ export default function LoginPage() {
 
           {(mode === 'signin' || mode === 'signup') && (
             <form onSubmit={submitPasswordOrSignup} className="mt-5 space-y-3.5" noValidate>
-              <Field label={mode === 'signin' ? 'Email or phone number' : 'Email'} required htmlFor="login-email">
+              <Field label={mode === 'signin' ? 'Email or phone number' : 'Invited staff email'} required htmlFor="login-email">
                 <Input
                   id="login-email"
                   type={mode === 'signin' ? 'text' : 'email'}
                   autoComplete={mode === 'signin' ? 'username' : 'email'}
                   value={identifier}
+                  disabled={mode === 'signup' && codeSent}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={mode === 'signin' ? 'email@domain.com or 07XX XXX XXX' : 'you@domain.com'}
+                  placeholder={mode === 'signin' ? 'email@domain.com or +254 700 288825' : 'you@domain.com'}
                 />
               </Field>
-              <Field label="Password" required htmlFor="login-password">
+              <Field
+                label={mode === 'signup' ? 'Choose a password' : 'Password'}
+                required
+                htmlFor="login-password"
+                help={mode === 'signup' ? 'At least 8 characters.' : undefined}
+              >
                 <div className="relative">
                   <Input
                     id="login-password"
@@ -306,6 +360,19 @@ export default function LoginPage() {
                   </button>
                 </div>
               </Field>
+              {mode === 'signup' && codeSent && (
+                <Field label="6-digit verification code" required htmlFor="signup-code">
+                  <Input
+                    id="signup-code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                    className="font-mono tracking-[0.25em]"
+                  />
+                </Field>
+              )}
               {mode === 'signin' && (
                 <div className="flex justify-end">
                   <button type="button" onClick={() => switchMode('reset')} className="text-xs font-semibold text-navy hover:underline">
@@ -314,22 +381,22 @@ export default function LoginPage() {
                 </div>
               )}
               <Button type="submit" full size="lg" loading={busy} disabled={lockedFor > 0}>
-                {mode === 'signin' ? 'Sign in' : 'Create account'}
+                {mode === 'signin' ? 'Sign in' : codeSent ? 'Verify & activate account' : 'Create account'}
               </Button>
             </form>
           )}
 
           {mode === 'email-code' && (
             <form onSubmit={submitEmailCode} className="mt-5 space-y-3.5" noValidate>
-              <Field label="Registered staff email" required htmlFor="otp-email">
+              <Field label="Registered staff email or phone" required htmlFor="otp-email">
                 <Input
                   id="otp-email"
-                  type="email"
+                  type="text"
                   autoComplete="email"
                   value={identifier}
                   disabled={codeSent}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="you@domain.com"
+                  placeholder="rencehomesltd@gmail.com or 0700288825"
                 />
               </Field>
               {codeSent && (
@@ -362,15 +429,15 @@ export default function LoginPage() {
 
           {mode === 'reset' && (
             <form onSubmit={submitPasswordReset} className="mt-5 space-y-3.5" noValidate>
-              <Field label="Registered staff email" required htmlFor="reset-email">
+              <Field label="Registered staff email or phone" required htmlFor="reset-email">
                 <Input
                   id="reset-email"
-                  type="email"
+                  type="text"
                   autoComplete="email"
                   value={identifier}
                   disabled={codeSent}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="you@domain.com"
+                  placeholder="rencehomesltd@gmail.com or 0700288825"
                 />
               </Field>
               {codeSent && (
@@ -415,7 +482,7 @@ export default function LoginPage() {
               <div className="my-4 flex items-center gap-3 text-xs text-ink-muted">
                 <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
               </div>
-              <Button variant="secondary" full onClick={() => signInWithGoogle('Rence Homes Staff Portal')}>
+              <Button variant="secondary" full onClick={handleGoogleSignIn}>
                 <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
                   <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.5 17.7 9.5 24 9.5z" />
                   <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" />

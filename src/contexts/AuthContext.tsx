@@ -1,8 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import supabase, { confirmPasswordReset, verifyEmailCode } from '../lib/supabase';
+import supabase, { activateInvitedAccount, confirmPasswordReset, verifyEmailCode } from '../lib/supabase';
 import { get, setAuthToken } from '../lib/api';
 import type { Role, StaffProfile } from '../lib/types';
+
+export interface SignInResult {
+  error: string | null;
+  code?: string;
+}
+
+export interface ActivateResult {
+  error: string | null;
+  needsCode?: boolean;
+  message?: string;
+}
 
 interface AuthContextValue {
   user: User | null;
@@ -10,10 +21,10 @@ interface AuthContextValue {
   role: Role | null;
   loading: boolean;
   profileError: string | null;
-  signIn: (email: string, password: string) => Promise<string | null>;
+  signIn: (email: string, password: string) => Promise<SignInResult>;
   signInWithEmailCode: (email: string, code: string) => Promise<string | null>;
   resetPassword: (email: string, code: string, newPassword: string) => Promise<string | null>;
-  signUp: (email: string, password: string) => Promise<string | null>;
+  activateAccount: (email: string, password: string, code?: string) => Promise<ActivateResult>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -24,10 +35,10 @@ const AuthContext = createContext<AuthContextValue>({
   role: null,
   loading: true,
   profileError: null,
-  signIn: async () => null,
+  signIn: async () => ({ error: null }),
   signInWithEmailCode: async () => null,
   resetPassword: async () => null,
-  signUp: async () => null,
+  activateAccount: async () => ({ error: null }),
   signOut: async () => {},
   refreshProfile: async () => {},
 });
@@ -108,15 +119,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [applySession]);
 
-  const signIn = useCallback(async (identifier: string, password: string) => {
+  const signIn = useCallback(async (identifier: string, password: string): Promise<SignInResult> => {
     const { data, error } = await supabase.auth.signInWithPassword({ email: identifier.trim(), password });
     if (error) {
-      if (error.message.toLowerCase().includes('invalid login credentials')) return 'Incorrect email/phone or password.';
-      if (error.message.toLowerCase().includes('email not confirmed')) return 'Please confirm your email address before signing in.';
-      return error.message;
+      const code = (error as { code?: string }).code;
+      if (error.message.toLowerCase().includes('invalid login credentials')) {
+        return { error: 'Incorrect email/phone or password.' };
+      }
+      if (error.message.toLowerCase().includes('email not confirmed')) {
+        return { error: 'Please confirm your email address before signing in.' };
+      }
+      return { error: error.message, code };
     }
-    if (!data.session?.access_token) return 'Sign-in did not complete. Please try again.';
-    return applySession(data.session);
+    if (!data.session?.access_token) return { error: 'Sign-in did not complete. Please try again.' };
+    const err = await applySession(data.session);
+    return { error: err };
   }, [applySession]);
 
   const signInWithEmailCode = useCallback(async (email: string, code: string) => {
@@ -135,11 +152,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return applySession(res.session as unknown as Session);
   }, [applySession]);
 
-  const signUp = useCallback(async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
-    if (error) return error.message;
-    if (data.session) return applySession(data.session);
-    return null;
+  const activateAccount = useCallback(async (email: string, password: string, code?: string): Promise<ActivateResult> => {
+    const res = await activateInvitedAccount(email, password, code);
+    if (res.error) return { error: res.error };
+    if (res.needsCode) return { error: null, needsCode: true, message: res.message };
+    if (!res.session?.access_token) return { error: 'Account activation did not complete.' };
+    const err = await applySession(res.session as unknown as Session);
+    return { error: err, message: res.message };
   }, [applySession]);
 
   const signOut = useCallback(async () => {
@@ -162,7 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signIn,
         signInWithEmailCode,
         resetPassword,
-        signUp,
+        activateAccount,
         signOut,
         refreshProfile,
       }}

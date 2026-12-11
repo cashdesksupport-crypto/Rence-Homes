@@ -18,15 +18,19 @@ function buildGoogleUrl(appName: string) {
   );
 }
 
-export function signInWithGoogle(appName = 'Rence Homes Staff Portal') {
+export function signInWithGoogle(appName = 'Rence Homes Staff Portal'): { ok: boolean; error?: string } {
   const url = buildGoogleUrl(appName);
   if (!url) {
-    console.warn('[google-auth] Missing VITE_GOOGLE_CLIENT_ID or VITE_GOOGLE_AUTH_PROXY');
-    return;
+    return {
+      ok: false,
+      error: 'Google sign-in is not configured in this preview environment. Sign in with your email/phone and password, or use Email code.',
+    };
   }
 
   const popup = window.open(url, 'google-auth', isMobile() ? '' : 'width=500,height=600');
-  if (!popup) return;
+  if (!popup) {
+    return { ok: false, error: 'Pop-up was blocked by your browser. Allow pop-ups or sign in with Password or Email code.' };
+  }
 
   const handler = async (event: MessageEvent) => {
     if (event.source !== popup) return;
@@ -41,6 +45,7 @@ export function signInWithGoogle(appName = 'Rence Homes Staff Portal') {
     if (error) console.error('[google-auth] setSession failed:', error.message);
   };
   window.addEventListener('message', handler);
+  return { ok: true };
 }
 
 export async function handleGoogleRedirect() {
