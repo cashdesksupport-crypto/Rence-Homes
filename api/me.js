@@ -1,3 +1,4 @@
+import { createClient } from '@supabase/supabase-js';
 import { authenticate, withHandler, supabase, badRequest, logAudit } from './helpers.js';
 
 export default withHandler(async (req, res) => {
@@ -22,6 +23,15 @@ export default withHandler(async (req, res) => {
         const { error } = await supabase.auth.updateOwnPassword(ctx.user.id, newPassword);
         if (error) throw badRequest(error.message || 'Could not update password.');
       } else {
+        // Real Supabase: verify the current password with a throwaway anon client (never the service client,
+        // which would otherwise adopt the user's session).
+        const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+        const anonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+        if (!url || !anonKey) throw badRequest('Password changes need SUPABASE_ANON_KEY configured on the server.');
+        const verifier = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { error: verifyError } = await verifier.auth.signInWithPassword({ email: ctx.user.email, password: currentPassword });
+        if (verifyError) throw badRequest('Your current password is incorrect.');
+        await verifier.auth.signOut().catch(() => {});
         const { error } = await supabase.auth.admin.updateUserById(ctx.user.id, { password: newPassword });
         if (error) throw badRequest(error.message || 'Could not update password.');
       }

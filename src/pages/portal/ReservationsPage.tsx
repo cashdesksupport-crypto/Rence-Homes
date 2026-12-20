@@ -9,7 +9,7 @@ import { can } from '../../lib/permissions';
 import { fmtKES, fmtDate } from '../../lib/format';
 import { del, put } from '../../lib/api';
 import { Button, EmptyState, ErrorState, Input, PageHeader, Select, Spinner, Stat, StatusPill, Th, Td } from '../../components/ui';
-import { ConfirmDialog, DataTable, DealStatementModal, PaymentForm, ReservationForm } from '../../components/portal/shared';
+import { ConfirmDialog, DataTable, DealStatementModal, InstalmentStatusLine, PaymentForm, ReservationForm } from '../../components/portal/shared';
 
 export default function ReservationsPage() {
   const { role } = useAuth();
@@ -42,7 +42,7 @@ export default function ReservationsPage() {
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (data || []).filter((r) => {
-      const statusMatch = filter === 'open' ? r.status !== 'cancelled' : filter === 'cancelled' ? r.status === 'cancelled' : true;
+      const statusMatch = filter === 'open' ? r.status !== 'cancelled' : filter === 'cancelled' ? r.status === 'cancelled' : filter === 'overdue' ? Boolean(r.overdue) : true;
       const typeMatch = lineType === 'all' || r.listing_type === lineType;
       const searchMatch = !term || `${r.ref} ${r.client_name ?? ''} ${r.listing_title ?? ''} ${r.agent_name ?? ''}`.toLowerCase().includes(term);
       return statusMatch && typeMatch && searchMatch;
@@ -89,7 +89,7 @@ export default function ReservationsPage() {
       </div>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="inline-flex gap-1 self-start rounded-lg border border-line bg-white p-1">
-          {[['open', 'Open & Completed'], ['cancelled', 'Cancelled'], ['all', 'All']].map(([value, label]) => (
+          {[['open', 'Open & Completed'], ['overdue', `Overdue (${(data || []).filter((r) => r.overdue).length})`], ['cancelled', 'Cancelled'], ['all', 'All']].map(([value, label]) => (
             <button key={value} type="button" onClick={() => setFilter(value)} className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${filter === value ? 'bg-navy text-white' : 'text-ink-muted hover:text-ink'}`}>{label}</button>
           ))}
         </div>
@@ -129,8 +129,9 @@ export default function ReservationsPage() {
                   <Td className="max-w-[200px]"><span className="block truncate">{r.listing_title}</span><span className="text-xs capitalize text-ink-muted">{r.listing_type}</span></Td>
                   <Td className="hidden text-xs text-ink-muted lg:table-cell">{r.agent_name ?? '—'}</Td>
                   <Td className="text-xs text-ink-muted">
-                    {r.start_date ? <>{fmtDate(r.start_date)} → {fmtDate(r.end_date)}{r.nights ? <span className="block">{r.nights} {r.listing_type === 'car' ? 'days' : 'nights'}</span> : null}</> : 'One-off sale'}
-                    {r.monthly_instalment ? <span className="block text-[11px] font-semibold text-navy">{fmtKES(r.monthly_instalment)}/mo ({r.instalment_months}m)</span> : null}
+                    {r.end_date ? <>{fmtDate(r.start_date)} → {fmtDate(r.end_date)}{r.nights ? <span className="block">{r.nights} {r.listing_type === 'car' ? 'days' : 'nights'}</span> : null}</> : r.instalment_months ? `${r.instalment_months}-month plan from ${fmtDate(r.plan_start_date ?? r.start_date)}` : 'One-off sale'}
+                    {r.instalment_months ? <span className="block text-[11px] font-semibold text-navy">{fmtKES(r.instalment_amount ?? 0)}/mo</span> : null}
+                    <InstalmentStatusLine reservation={r} />
                   </Td>
                   <Td className="tabular">
                     {fmtKES(r.total)}
@@ -143,7 +144,7 @@ export default function ReservationsPage() {
                       <div className="h-1.5 rounded-full bg-brand-green" style={{ width: `${pct}%` }} />
                     </div>
                   </Td>
-                  <Td className="tabular font-semibold text-navy">{fmtKES(r.balance)}</Td>
+                  <Td className="tabular font-semibold text-navy">{fmtKES(r.balance)}{(r.pending_paid ?? 0) > 0 && <span className="block text-[11px] font-normal text-amber-700">{fmtKES(r.pending_paid ?? 0)} pending</span>}</Td>
                   <Td className="tabular text-xs">
                     {(r.commission_rate ?? 0) > 0 ? (
                       <>

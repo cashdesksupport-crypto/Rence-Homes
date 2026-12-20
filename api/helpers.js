@@ -1,14 +1,19 @@
 import { createClient } from '@supabase/supabase-js';
 
-const hasRemoteUrl = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL);
-const hasRemoteAnon = Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-const useMock = !hasRemoteUrl || (!process.env.SUPABASE_SERVICE_ROLE_KEY && !hasRemoteAnon);
-
-export const hasServiceKey = useMock || Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-export const supabase =
-  useMock || process.env.SUPABASE_SERVICE_ROLE_KEY
-    ? (await import('./db-client.js')).default
-    : createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const remoteUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+/**
+ * Real Supabase is used whenever a URL and the service role key are configured.
+ * The local JSON store is a development fallback only: it cannot persist on Vercel/serverless.
+ */
+export const usingLocalStore = !(remoteUrl && serviceKey);
+if (usingLocalStore && process.env.VERCEL) {
+  console.warn('[api] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set. The local JSON store does not persist on Vercel; data and uploads will be lost.');
+}
+export const hasServiceKey = true;
+export const supabase = usingLocalStore
+  ? (await import('./db-client.js')).default
+  : createClient(remoteUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
 /* ----------------------------- HTTP helpers ----------------------------- */
 
@@ -59,6 +64,8 @@ export const ROLE_LABEL = {
 
 const WRITE_ROLES = new Set(['dev', 'admin', 'manager', 'agent']);
 const PAYMENT_ROLES = new Set(['dev', 'admin', 'manager', 'agent', 'accountant']);
+/** Roles that may confirm pending payments as received, or void (reverse) a payment. */
+export const PAYMENT_CONFIRM_ROLES = ['dev', 'admin', 'manager', 'accountant'];
 const MANAGER_ROLES = new Set(['dev', 'admin', 'manager']);
 const ADMIN_ROLES = new Set(['dev', 'admin']);
 
@@ -128,6 +135,25 @@ export function requireWrite(ctx) {
 export function requirePaymentWrite(ctx) {
   if (!PAYMENT_ROLES.has(ctx.role)) throw forbidden('Your role cannot record payments.');
 }
+export function requirePaymentConfirm(ctx) {
+  if (!PAYMENT_CONFIRM_ROLES.includes(ctx.role)) {
+    throw forbidden('Only an Administrator, Manager or Accountant can confirm or void payments.');
+  }
+}
+export function canConfirmPayments(ctx) {
+  return PAYMENT_CONFIRM_ROLES.includes(ctx?.role);
+}
+/** Managers without "can view all clients" are limited to their own clients, like agents. */
+export function clientScopeLimited(ctx) {
+  return ctx.role === 'agent' || (ctx.role === 'manager' && !ctx.profile?.can_view_all_clients);
+}
+export function assertClientAccess(ctx, row) {
+  if (!row) throw notFound('That client does not exist.');
+  if (clientScopeLimited(ctx) && row.agent_id !== ctx.staffId) {
+    throw forbidden('This client belongs to another agent. You can only work with your own clients.');
+  }
+  return row;
+}
 export function requireManager(ctx) {
   if (!MANAGER_ROLES.has(ctx.role)) throw forbidden('Only an Administrator or Manager can do that.');
 }
@@ -189,6 +215,12 @@ export async function adminIds() {
   return (data || []).map((r) => r.id);
 }
 
+/** Active staff who can confirm payments (dev, admin, manager, accountant). */
+export async function paymentConfirmerIds() {
+  const { data } = await supabase.from('staff').select('id').in('role', PAYMENT_CONFIRM_ROLES).eq('status', 'active');
+  return (data || []).map((r) => r.id);
+}
+
 export async function notifyAdmins(type, message, link = null, exceptId = null) {
   const ids = (await adminIds()).filter((id) => id !== exceptId);
   await notify(ids, type, message, link);
@@ -234,19 +266,22 @@ export async function enrichReservations(rows) {
     fetchWhere('clients', 'id, name, phone', 'id', rows.map((r) => r.client_id)),
     fetchWhere('listings', 'id, title, type, price, nightly_rate, daily_rate, deal', 'id', rows.map((r) => r.listing_id)),
     staffMap(),
-    fetchWhere('payments', 'reservation_id, amount, status', 'reservation_id', rows.map((r) => r.id)),
+    fetchWhere('payments', 'reservation_id, amount, status, purpose, paid_date', 'reservation_id', rows.map((r) => r.id)),
   ]);
   const clientById = Object.fromEntries(clients.map((c) => [c.id, c]));
   const listingById = Object.fromEntries(listings.map((l) => [l.id, l]));
   const paidBy = {};
   const pendingBy = {};
+  const receivedRowsBy = {};
   for (const p of payments) {
     if (p.status === 'received') {
       paidBy[p.reservation_id] = (paidBy[p.reservation_id] || 0) + Number(p.amount || 0);
+      (receivedRowsBy[p.reservation_id] ||= []).push(p);
     } else if (p.status === 'pending') {
       pendingBy[p.reservation_id] = (pendingBy[p.reservation_id] || 0) + Number(p.amount || 0);
     }
   }
+  const today = todayISO();
   return rows.map((r) => {
     const paid = paidBy[r.id] || 0;
     const pendingPaid = pendingBy[r.id] || 0;
@@ -269,8 +304,18 @@ export async function enrichReservations(rows) {
             const match = String(r.payment_plan || '').match(/(\d+)\s*(?:monthly|months?|instalments?)/i);
             return match ? Number(match[1]) : 0;
           })();
-    const instalmentMonths = Number.isFinite(parsedMonths) && parsedMonths > 0 ? parsedMonths : 0;
-    const monthlyInstalment = instalmentMonths > 0 && balance > 0 ? Math.ceil(balance / instalmentMonths) : 0;
+    const instalmentMonths = Number.isFinite(parsedMonths) && parsedMonths > 0 ? Math.min(120, Math.round(parsedMonths)) : 0;
+    const plan =
+      instalmentMonths > 0 && r.status !== 'cancelled'
+        ? instalmentPlan({
+            total,
+            months: instalmentMonths,
+            startDate: r.start_date || dateOnly(r.created_at) || today,
+            receivedPayments: receivedRowsBy[r.id] || [],
+            today,
+          })
+        : null;
+    const monthlyInstalment = plan && balance > 0 ? Math.min(balance, plan.instalment_amount) : 0;
     const commissionRate =
       r.commission_rate != null && r.commission_rate !== ''
         ? Number(r.commission_rate)
@@ -299,8 +344,76 @@ export async function enrichReservations(rows) {
       commission_total: commissionTotal,
       commission_earned: commissionEarned,
       net_revenue: netRevenue,
+      plan_start_date: plan?.start_date ?? null,
+      deposit_paid: plan?.deposit ?? null,
+      instalment_amount: plan?.instalment_amount ?? null,
+      instalment_schedule: plan?.schedule ?? null,
+      instalments_paid: plan?.instalments_paid ?? null,
+      next_due_date: plan && balance > 0 ? plan.next_due_date : null,
+      next_due_amount: plan && balance > 0 ? plan.next_due_amount : null,
+      expected_to_date: plan?.expected_to_date ?? null,
+      arrears: plan && balance > 0 ? plan.arrears : 0,
+      overdue: Boolean(plan && balance > 0 && plan.arrears > 0.5),
+      days_overdue: plan && balance > 0 ? plan.days_overdue : 0,
     };
   });
+}
+
+const DEPOSIT_PURPOSE = /deposit/i;
+
+/**
+ * Builds a monthly instalment schedule for a sale on a payment plan (typically land).
+ * Deposit = received payments whose purpose mentions "deposit". The rest of the agreed total
+ * is split into `months` equal instalments (last one absorbs rounding), due monthly from the
+ * plan start date. Received payments are applied to instalments in order.
+ */
+export function instalmentPlan({ total, months, startDate, receivedPayments, today }) {
+  const totalPaid = receivedPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const deposit = Math.min(
+    total,
+    receivedPayments.filter((p) => DEPOSIT_PURPOSE.test(String(p.purpose || ''))).reduce((s, p) => s + Number(p.amount || 0), 0),
+  );
+  const financed = Math.max(0, total - deposit);
+  const base = Math.floor(financed / months);
+  const start = isDate(startDate) ? startDate : today;
+  let remaining = Math.max(0, totalPaid - deposit);
+  const schedule = [];
+  let expected = deposit;
+  let nextDue = null;
+  let arrears = 0;
+  let firstOverdue = null;
+  for (let i = 1; i <= months; i++) {
+    const amount = i === months ? financed - base * (months - 1) : base;
+    const due = addMonths(start, i);
+    const paidAmount = Math.min(amount, remaining);
+    remaining -= paidAmount;
+    const outstanding = amount - paidAmount;
+    let status = 'paid';
+    if (outstanding > 0.5) {
+      if (due < today) status = 'overdue';
+      else if (paidAmount > 0) status = 'partial';
+      else status = due === today ? 'due' : 'upcoming';
+    }
+    if (due <= today) expected += amount;
+    if (status === 'overdue') {
+      arrears += outstanding;
+      if (!firstOverdue) firstOverdue = due;
+    }
+    if (!nextDue && outstanding > 0.5) nextDue = { due, amount: outstanding };
+    schedule.push({ no: i, due_date: due, amount, paid_amount: paidAmount, outstanding, status });
+  }
+  return {
+    start_date: start,
+    deposit,
+    instalment_amount: base || financed,
+    schedule,
+    instalments_paid: schedule.filter((s) => s.status === 'paid').length,
+    next_due_date: nextDue?.due ?? null,
+    next_due_amount: nextDue?.amount ?? 0,
+    expected_to_date: Math.min(total, expected),
+    arrears: Math.round(arrears),
+    days_overdue: firstOverdue ? daysBetween(firstOverdue, today) : 0,
+  };
 }
 
 /**
@@ -361,7 +474,7 @@ export async function syncReservationAndListingState(reservationId, ctx = null) 
     if (nextListingStatus !== listing.status) {
       await supabase
         .from('listings')
-        .update({ status: nextListingStatus, updated_at: new Date().toISOString() })
+        .update({ status: nextListingStatus, updated_at: nowISO() })
         .eq('id', listing.id);
       await logAudit(ctx, 'listing.auto_status', 'listings', listing.id, {
         title: listing.title,
@@ -414,8 +527,36 @@ export const isDate = (s) =>
   typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 export const daysBetween = (a, b) =>
   Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
-export const todayISO = () => new Date().toISOString().slice(0, 10);
-export const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+/** YYYY-MM-DD of a Date in UTC, built from its parts (does not rely on toISOString formatting). */
+const utcDateString = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+export const nowISO = () => new Date().toISOString();
+/** Business timezone: Rence Homes operates in Kenya (EAT, UTC+3, no DST). */
+export const BUSINESS_TZ_OFFSET = '+03:00';
+/** Today's date in Nairobi, so "today" does not roll over at 03:00 EAT on UTC servers. */
+export const todayISO = () => utcDateString(new Date(Date.now() + 3 * 3600000));
+export const addDays = (iso, n) => {
+  const t = Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(t)) return null;
+  return utcDateString(new Date(t + n * 86400000));
+};
+/** Adds calendar months, clamping to the month's last day (31 Jan + 1 month = 28/29 Feb). */
+export const addMonths = (iso, n) => {
+  const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + n, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  return utcDateString(target);
+};
+/** Date part (YYYY-MM-DD) of a stored timestamp, or null when it cannot be parsed. */
+export const dateOnly = (value) => {
+  if (!value) return null;
+  const s = String(value);
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? null : utcDateString(new Date(t + 3 * 3600000));
+};
 
 export function validPhone(p) {
   const s = String(p ?? '').trim();

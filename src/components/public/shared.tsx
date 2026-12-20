@@ -2,36 +2,15 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Maximize2, BedDouble, Bath, Users, Car as CarIcon, Gauge, Armchair, Fuel, Settings2, CalendarDays, Copy, Share2, Navigation, CheckCircle2, MessageCircle, Loader2 } from 'lucide-react';
 import type { Listing, ListingType, Project } from '../../lib/types';
-import { fmtKES, isValidPhone, isValidEmail, isValidDate } from '../../lib/format';
+import { isValidPhone, isValidEmail, isValidDate } from '../../lib/format';
 import { typeLabel, TYPE_ROUTE } from '../../lib/constants';
 import { mapsLink, directionsLink, waLink, enquiryMessage } from '../../lib/links';
 import { useSite } from '../../contexts/SiteContext';
 import { useToast } from '../../contexts/ToastContext';
 import { post } from '../../lib/api';
 import { Button, Field, Input, Textarea } from '../ui';
+import { coverImage, fallbackImage, priceText } from './listing-images';
 
-export const fallbackImage = (type: ListingType | string | null | undefined) => {
-  switch (type) {
-    case 'house':
-      return '/images/house-sample.jpg';
-    case 'stay':
-      return '/images/stay-sample.jpg';
-    case 'car':
-      return '/images/car-sample.jpg';
-    default:
-      return '/images/oltepesi.jpg';
-  }
-};
-
-export const coverImage = (listing: Pick<Listing, 'photos' | 'type'>) =>
-  listing.photos?.[0] || fallbackImage(listing.type);
-
-export const priceText = (listing: Pick<Listing, 'type' | 'price' | 'show_price' | 'nightly_rate' | 'daily_rate' | 'deal'>) => {
-  if (listing.type === 'stay') return listing.nightly_rate ? `${fmtKES(listing.nightly_rate)} / night` : 'Rate on request';
-  if (listing.type === 'car') return listing.daily_rate ? `${fmtKES(listing.daily_rate)} / day` : 'Rate on request';
-  if (listing.show_price === false || !listing.price) return 'Price on request';
-  return `${fmtKES(listing.price)}${listing.type === 'house' && listing.deal === 'rent' ? ' / month' : ''}`;
-};
 
 export function Section({ children, className = '', id }: { children: ReactNode; className?: string; id?: string }) {
   return (

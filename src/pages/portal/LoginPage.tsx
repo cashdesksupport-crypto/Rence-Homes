@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, Info, Mail, ShieldCheck, KeyRound } from 'lucide-react';
 import { Button, Field, Input } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
-import { signInWithGoogle } from '../../lib/googleAuth';
+import { googleMode, renderGoogleButton, signInWithGoogleSupabase } from '../../lib/googleAuth';
 import { clearFailures, lockSecondsRemaining, recordFailure } from '../../lib/loginGuard';
 import { isValidEmail, isValidPhone } from '../../lib/format';
 import {
@@ -211,14 +211,25 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleSignIn = () => {
+  const handleGoogleSignIn = async () => {
     setError(null);
     setNotice(null);
-    const res = signInWithGoogle('Rence Homes Staff Portal');
-    if (!res.ok && res.error) {
-      setError(res.error);
-    }
+    const res = await signInWithGoogleSupabase();
+    if (res.error) setError(res.error);
   };
+
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (googleMode !== 'gis' || mode === 'reset' || !googleButtonRef.current) return;
+    renderGoogleButton(googleButtonRef.current, (result) => {
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      clearFailures();
+      navigate('/portal', { replace: true });
+    }).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Google sign-in failed to load.'));
+  }, [mode, navigate]);
 
   const heading =
     mode === 'signin'
@@ -477,11 +488,14 @@ export default function LoginPage() {
             </form>
           )}
 
-          {mode !== 'reset' && (
+          {mode !== 'reset' && googleMode !== 'off' && (
             <>
               <div className="my-4 flex items-center gap-3 text-xs text-ink-muted">
                 <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
               </div>
+              {googleMode === 'gis' ? (
+                <div ref={googleButtonRef} className="flex justify-center" />
+              ) : (
               <Button variant="secondary" full onClick={handleGoogleSignIn}>
                 <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
                   <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.5 17.7 9.5 24 9.5z" />
@@ -491,6 +505,7 @@ export default function LoginPage() {
                 </svg>
                 Sign in with Google
               </Button>
+              )}
             </>
           )}
 

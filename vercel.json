@@ -1,1 +1,43 @@
-{}
+{
+  "rewrites": [
+    {
+      "source": "/api/auth/:route*",
+      "destination": "/api/auth?route=:route*"
+    },
+    {
+      "source": "/api/public/listings",
+      "destination": "/api/public-listings"
+    },
+    {
+      "source": "/api/public/projects",
+      "destination": "/api/public-projects"
+    },
+    {
+      "source": "/api/public/settings",
+      "destination": "/api/public-settings"
+    },
+    {
+      "source": "/((?!api/|uploads/|assets/|images/|brand/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    }
+  ]
+}

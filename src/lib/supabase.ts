@@ -132,6 +132,27 @@ export async function activateInvitedAccount(
   }
 }
 
+export async function signInWithGoogleCredential(credential: string): Promise<{ session?: LocalSession; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ credential }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok || !payload?.session?.access_token) {
+      return { error: payload?.error || 'Google sign-in failed.' };
+    }
+    setMemorySession(payload.session);
+    return { session: payload.session };
+  } catch {
+    return { error: 'Could not reach the sign-in server.' };
+  }
+}
+
+export { hasRemoteSupabase };
+
 const localAuth = {
   async getSession() {
     if (memorySession) {

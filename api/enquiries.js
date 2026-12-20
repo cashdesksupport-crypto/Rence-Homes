@@ -1,7 +1,21 @@
 import {
   supabase, withHandler, authenticate, requireRoles, requireWrite, assertOwns, applyScope, getSettings, moduleEnabled, logAudit, notify,
-  notifyAdmins, staffMap, withAgent, badRequest, notFound, forbidden, text, validPhone, validEmail,
+  notifyAdmins, staffMap, withAgent, badRequest, notFound, forbidden, text, validPhone, validEmail, normalizePhone,
 } from './helpers.js';
+
+// Best-effort spam guard for the public enquiry form: 5 submissions / 10 min per IP (per instance).
+const publicHits = new Map();
+function publicRateLimited(req) {
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.socket?.remoteAddress || 'unknown');
+  const now = Date.now();
+  const rec = publicHits.get(ip);
+  if (!rec || now - rec.start > 10 * 60 * 1000) {
+    publicHits.set(ip, { start: now, count: 1 });
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > 5;
+}
 
 export const ENQUIRY_STATUSES = ['new', 'contacted', 'viewing scheduled', 'negotiating', 'won', 'lost'];
 
@@ -33,6 +47,13 @@ export default withHandler(async (req, res) => {
     const hasAuth = Boolean(String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim());
     const ctx = hasAuth ? await authenticate(req) : null;
     if (ctx) requireWrite(ctx);
+    if (!ctx) {
+      // Honeypot: the public form sends an empty hidden "website" field; bots tend to fill it.
+      if (body.website) return res.status(201).json({ ok: true });
+      if (publicRateLimited(req)) {
+        return res.status(429).json({ error: 'Too many enquiries from this connection. Please wait a few minutes or call us.' });
+      }
+    }
 
     const name = text(body.name, 'Name', { required: true, max: 120 });
     const phone = text(body.phone, 'Phone', { required: true, max: 30 });
@@ -62,9 +83,12 @@ export default withHandler(async (req, res) => {
     }
 
     let agent_id;
-    if (ctx && ctx.role !== 'agent' && body.agent_id) agent_id = Number(body.agent_id) || listing?.agent_id || ctx.staffId;
-    else if (ctx && ctx.role === 'agent') agent_id = ctx.staffId;
-    else agent_id = listing?.agent_id || null;
+    if (ctx && ctx.role !== 'agent' && body.agent_id) {
+      const { data: agent } = await supabase.from('staff').select('id, status').eq('id', Number(body.agent_id)).maybeSingle();
+      if (!agent || agent.status !== 'active') throw badRequest('Choose an active staff member to assign this enquiry to.');
+      agent_id = agent.id;
+    } else if (ctx && ctx.role === 'agent') agent_id = ctx.staffId;
+    else agent_id = listing?.agent_id || (ctx ? ctx.staffId : null);
 
     const row = {
       name,
@@ -109,6 +133,20 @@ export default withHandler(async (req, res) => {
         const { data: client } = await supabase.from('clients').select('*').eq('id', existing.converted_client_id).maybeSingle();
         if (client) return { ok: true, client, already: true };
       }
+      // Link to an existing client with the same phone number instead of creating a duplicate.
+      const phoneKey = normalizePhone(existing.phone);
+      if (phoneKey) {
+        let candidates = supabase.from('clients').select('*');
+        if (ctx.role === 'agent') candidates = candidates.eq('agent_id', ctx.staffId);
+        const { data: clientRows } = await candidates;
+        const match = (clientRows || []).find((c) => c.phone && normalizePhone(c.phone) === phoneKey);
+        if (match) {
+          await supabase.from('enquiries').update({ converted_client_id: match.id }).eq('id', id);
+          await logAudit(ctx, 'enquiry.converted', 'enquiries', id, { client_id: match.id, linked_existing: true, name: existing.name });
+          const staff = await staffMap();
+          return { ok: true, client: withAgent(match, staff), linked: true };
+        }
+      }
       const row = {
         name: existing.name,
         phone: existing.phone,
@@ -122,7 +160,7 @@ export default withHandler(async (req, res) => {
       const { data: client, error: clientError } = await supabase.from('clients').insert(row).select('*').single();
       if (clientError) throw clientError;
       await supabase.from('enquiries').update({ converted_client_id: client.id }).eq('id', id);
-      await logAudit(ctx, 'enquiry.converted', 'enquiries', id, { client_id: client.id });
+      await logAudit(ctx, 'enquiry.converted', 'enquiries', id, { client_id: client.id, name: existing.name });
       const staff = await staffMap();
       return { ok: true, client: withAgent(client, staff) };
     }
@@ -133,13 +171,14 @@ export default withHandler(async (req, res) => {
       patch.status = body.status;
     }
     if (body.notes !== undefined) patch.notes = text(body.notes, 'Notes', { max: 1000 });
-    if (body.agent_id !== undefined && Number(body.agent_id) !== existing.agent_id) {
+    if (body.agent_id !== undefined && body.agent_id !== null && body.agent_id !== '' && Number(body.agent_id) !== existing.agent_id) {
       if (ctx.role === 'agent') throw forbidden('Only an Administrator or Manager can reassign an enquiry.');
       const { data: agent } = await supabase.from('staff').select('id, name, status').eq('id', Number(body.agent_id)).maybeSingle();
       if (!agent || agent.status !== 'active') throw badRequest('Choose an active staff member to assign this enquiry to.');
       patch.agent_id = agent.id;
       await notify([agent.id], 'enquiry', `${ctx.profile.name} assigned you an enquiry from ${existing.name}.`, '/portal/enquiries');
     }
+    if (!Object.keys(patch).length) throw badRequest('Nothing to update.');
     const { data: updated, error: updateError } = await supabase.from('enquiries').update(patch).eq('id', id).select('*').single();
     if (updateError) throw updateError;
     await logAudit(ctx, 'enquiry.updated', 'enquiries', id, { status: patch.status, agent_id: patch.agent_id });
