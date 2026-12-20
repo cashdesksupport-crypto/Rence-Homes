@@ -12,7 +12,7 @@ import { del, put } from '../../lib/api';
 import { Avatar, Button, EmptyState, ErrorState, PageHeader, Spinner, StatusPill, Th, Td, Input, Select, Modal, Textarea, Field } from '../../components/ui';
 import { ConfirmDialog, DataTable } from '../../components/portal/shared';
 import { buildIcs, downloadIcs, parseIcs } from '../../lib/ics';
-import { coverImage } from '../../components/public/shared';
+import { coverImage } from '../../components/public/listing-images';
 
 function priceLine(l: Listing) {
   if (l.type === 'stay') return l.nightly_rate ? `${fmtKES(l.nightly_rate)}/night` : '—';

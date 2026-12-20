@@ -383,9 +383,12 @@ export default function PortalLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const items = NAV.filter((n) => n.roles === 'all' || n.roles.includes(role ?? 'viewer'));
 
-  useEffect(() => {
+  // Close the mobile menu when the route changes (adjusted during render, not in an effect).
+  const [menuPath, setMenuPath] = useState(location.pathname);
+  if (menuPath !== location.pathname) {
+    setMenuPath(location.pathname);
     setMenuOpen(false);
-  }, [location.pathname]);
+  }
 
   const pageTitle = getPageTitle(location.pathname);
 

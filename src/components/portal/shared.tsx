@@ -1,43 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Printer } from 'lucide-react';
-import { useFetch } from '../../lib/hooks';
+import { useChanged } from '../../lib/hooks';
 import { post, put, ApiError } from '../../lib/api';
-import type { Client, Enquiry, Listing, Payment, Reservation, Viewing } from '../../lib/types';
+import type { Client, Enquiry, Payment, Reservation, Viewing } from '../../lib/types';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { can } from '../../lib/permissions';
 import { fmtKES, fmtDate, isValidDate, isValidPhone, nightsBetween, todayISO } from '../../lib/format';
 import { Button, Field, Input, Modal, Select, Textarea } from '../ui';
 import { typeLabel } from '../../lib/constants';
-
-/* ------------------------------ Reference data ------------------------------ */
-
-export function useStaffOptions() {
-  const { role } = useAuth();
-  const { data } = useFetch<{ id: number; name: string; role: string }[]>(can(role, 'assignAgents') ? '/staff' : null);
-  return data || [];
-}
-
-export function useReferenceData(enabled = true) {
-  const { role } = useAuth();
-  const clients = useFetch<Client[]>(enabled && can(role, 'viewClients') ? '/clients' : null);
-  const listings = useFetch<Listing[]>(enabled && can(role, 'viewListings') ? '/listings' : null);
-  return { clients, listings };
-}
-
-export function listingRate(listing: Listing | null | undefined) {
-  if (!listing) return 0;
-  if (listing.type === 'stay') return Number(listing.nightly_rate) || 0;
-  if (listing.type === 'car') return Number(listing.daily_rate) || 0;
-  return Number(listing.price) || 0;
-}
-
-export function rateLabel(listing: Listing | null | undefined) {
-  if (!listing) return 'Rate';
-  if (listing.type === 'stay') return 'Nightly rate';
-  if (listing.type === 'car') return 'Daily rate';
-  return 'Price';
-}
+import { listingRate, rateLabel, useReferenceData, useStaffOptions } from './reference-data';
 
 /* ------------------------------ Shared UI ------------------------------ */
 
@@ -129,8 +101,8 @@ export function ClientForm({ open, onClose, onSaved, initial }: { open: boolean;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
+  const formKeyChanged = useChanged([open, initial, profile]);
+  if (formKeyChanged && open) {
     setErrors({});
     setForm({
       name: initial?.name ?? '',
@@ -141,7 +113,7 @@ export function ClientForm({ open, onClose, onSaved, initial }: { open: boolean;
       notes: initial?.notes ?? '',
       agent_id: initial?.agent_id ? String(initial.agent_id) : profile ? String(profile.id) : '',
     } as typeof form);
-  }, [open, initial, profile]);
+  }
 
   const update = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -221,8 +193,8 @@ export function ViewingForm({ open, onClose, onSaved, initial, defaultClientId, 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
+  const formKeyChanged = useChanged([open, initial, defaultClientId, defaultListingId]);
+  if (formKeyChanged && open) {
     setErrors({});
     setForm({
       client_id: String(initial?.client_id ?? defaultClientId ?? ''),
@@ -232,7 +204,7 @@ export function ViewingForm({ open, onClose, onSaved, initial, defaultClientId, 
       status: initial?.status ?? 'scheduled',
       notes: initial?.notes ?? '',
     });
-  }, [open, initial, defaultClientId, defaultListingId]);
+  }
 
   const submit = async () => {
     const next: Record<string, string> = {};
@@ -320,8 +292,8 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
+  const formKeyChanged = useChanged([open, initial, defaultClientId, defaultListingId, profile]);
+  if (formKeyChanged && open) {
     setErrors({});
     setForm({
       client_id: String(initial?.client_id ?? defaultClientId ?? ''),
@@ -340,7 +312,7 @@ export function ReservationForm({ open, onClose, onSaved, initial, defaultClient
       payment_plan: initial?.payment_plan ?? '',
       notes: initial?.notes ?? '',
     });
-  }, [open, initial, defaultClientId, defaultListingId, profile]);
+  }
 
   const listing = useMemo(() => (listings.data || []).find((l) => l.id === Number(form.listing_id)) ?? null, [listings.data, form.listing_id]);
   const dated = listing?.type === 'stay' || listing?.type === 'car';
@@ -558,11 +530,11 @@ export function PaymentForm({ open, onClose, onSaved, reservations, defaultReser
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
+  const formKeyChanged = useChanged([open, defaultReservationId]);
+  if (formKeyChanged && open) {
     setErrors({});
     setForm((f) => ({ ...f, reservation_id: String(defaultReservationId ?? ''), amount: '', paid_date: todayISO(), reference: '', notes: '' }));
-  }, [open, defaultReservationId]);
+  }
 
   const reservation = reservations.find((r) => r.id === Number(form.reservation_id));
   const openReservations = reservations.filter((r) => r.status !== 'cancelled');

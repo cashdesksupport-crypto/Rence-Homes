@@ -4,7 +4,8 @@ import { Search } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { Listing, ListingType } from '../../lib/types';
 import { useSite } from '../../contexts/SiteContext';
-import { PageHero, Section, SectionHeading, ListingCard, EmptyListings, ComingSoon, fallbackImage } from '../../components/public/shared';
+import { PageHero, Section, SectionHeading, ListingCard, EmptyListings, ComingSoon } from '../../components/public/shared';
+import { fallbackImage } from '../../components/public/listing-images';
 import { Input, Select } from '../../components/ui';
 import { typeLabel } from '../../lib/constants';
 

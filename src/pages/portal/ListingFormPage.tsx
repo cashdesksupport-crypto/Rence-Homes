@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Camera, Link2, Plus, UploadCloud, X, MapPin, CalendarRange } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
@@ -111,18 +111,24 @@ export default function ListingFormPage() {
   const [icsText, setIcsText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  // Initialise the form when the listing loads (edit) or the requested type / profile changes (new).
+  // Done during render rather than in an effect, so React does not render twice.
+  const requestedType = params.get('type') as ListingType | null;
+  const initKey = editing ? existing : `${requestedType ?? ''}|${profile?.id ?? ''}`;
+  const [prevInitKey, setPrevInitKey] = useState<typeof initKey | undefined>(undefined);
+  if (prevInitKey !== initKey) {
+    setPrevInitKey(initKey);
     if (editing) {
       if (existing) {
         setForm(fromListing(existing));
         setPhotos(existing.photos || []);
         setBlocked(existing.blocked_dates || []);
       }
-      return;
+    } else {
+      const t = requestedType;
+      setForm((f) => ({ ...f, type: t && ['land', 'house', 'stay', 'car'].includes(t) ? t : 'land', agent_id: profile ? String(profile.id) : '' }));
     }
-    const t = params.get('type') as ListingType | null;
-    setForm((f) => ({ ...f, type: t && ['land', 'house', 'stay', 'car'].includes(t) ? t : 'land', agent_id: profile ? String(profile.id) : '' }));
-  }, [editing, existing, params, profile]);
+  }
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 

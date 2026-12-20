@@ -9,7 +9,8 @@ import { can } from '../../lib/permissions';
 import { fmtDateTime } from '../../lib/format';
 import { del, put } from '../../lib/api';
 import { Avatar, Button, EmptyState, ErrorState, Input, PageHeader, Select, Spinner, StatusPill } from '../../components/ui';
-import { ConfirmDialog, EnquiryForm, ViewingForm, useStaffOptions } from '../../components/portal/shared';
+import { ConfirmDialog, EnquiryForm, ViewingForm } from '../../components/portal/shared';
+import { useStaffOptions } from '../../components/portal/reference-data';
 
 const STATUSES = ['new', 'contacted', 'viewing scheduled', 'negotiating', 'won', 'lost'];
 

@@ -104,7 +104,7 @@ export function Field({ label, help, error, required, children, className = '', 
   );
 }
 
-export const inputClass = (invalid?: boolean | null) =>
+const inputClass = (invalid?: boolean | null) =>
   `block w-full rounded-lg border bg-white px-3 text-sm text-ink transition placeholder:text-ink-muted/60 focus:outline-none focus:ring-2 h-11 ${
     invalid ? 'border-danger focus:ring-danger/30' : 'border-line focus:border-navy focus:ring-navy/20'
   }`;

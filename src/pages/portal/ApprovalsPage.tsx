@@ -6,7 +6,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { fmtKES, fmtDate } from '../../lib/format';
 import { post } from '../../lib/api';
 import { Button, EmptyState, ErrorState, Modal, PageHeader, Spinner, StatusPill, Textarea, Avatar, Field } from '../../components/ui';
-import { coverImage } from '../../components/public/shared';
+import { coverImage } from '../../components/public/listing-images';
 import { typeLabel } from '../../lib/constants';
 import { useNavigate } from 'react-router-dom';
 
