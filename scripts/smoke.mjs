@@ -2,9 +2,10 @@ import { authenticate, getSettings, supabase, validateReservationDates, fleetAle
 import { createClient } from '@supabase/supabase-js';
 
 const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+if (!process.env.SMOKE_EMAIL || !process.env.SMOKE_PASSWORD) throw new Error('Set SMOKE_EMAIL and SMOKE_PASSWORD to run the smoke test.');
 let token;
 for (let i = 0; i < 4 && !token; i++) {
-  const { data } = await anon.auth.signInWithPassword({ email: 'admin@rencehomes.co.ke', password: 'RenceAdmin2026!' });
+  const { data } = await anon.auth.signInWithPassword({ email: process.env.SMOKE_EMAIL, password: process.env.SMOKE_PASSWORD });
   token = data.session?.access_token;
   if (!token) await new Promise((r) => setTimeout(r, 1500));
 }

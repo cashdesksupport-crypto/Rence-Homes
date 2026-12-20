@@ -724,16 +724,13 @@ function createSeedData() {
 
 const DB_FILE = path.resolve(process.cwd(), '.data', 'rence-db.json');
 
-const SEED_PASSWORDS = new Map([
-  ['auth-admin-1', 'p1Admin@renceltd'],
-  ['auth-company-admin-8', 'RenceAdmin2026!'],
-  ['auth-agent-2', 'AgentJane2026!'],
-  ['auth-agent-3', 'AgentPeter2026!'],
-  ['auth-acct-4', 'Accounts2026!'],
-  ['auth-mgr-5', 'Manager2026!'],
-  ['auth-caretaker-6', 'Caretaker2026!'],
-  ['auth-viewer-7', 'Viewer2026!'],
-]);
+// No passwords are stored in source. The first Dev & Maintenance account can be bootstrapped
+// from the BOOTSTRAP_DEV_PASSWORD environment variable; every other account is activated via
+// an emailed code (Create account / Email code) or a password set by an Administrator in Team.
+const SEED_PASSWORDS = new Map(
+  process.env.BOOTSTRAP_DEV_PASSWORD ? [['auth-admin-1', process.env.BOOTSTRAP_DEV_PASSWORD]] : [],
+);
+const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const HASH_PREFIX = 'scrypt$';
 
@@ -775,6 +772,7 @@ function persistState(dbState) {
       nextIds: dbState.nextIds,
       passwords: Array.from(dbState.passwords.entries()),
       authCodes: activeCodes,
+      revokedBefore: Array.from((dbState.revokedBefore || new Map()).entries()),
     };
     fs.writeFileSync(DB_FILE, JSON.stringify(snapshot, null, 2), 'utf8');
   } catch (err) {
@@ -789,6 +787,7 @@ function initState() {
   const passwords = new Map();
 
   const tablesInitCodes = new Map();
+  const revokedBefore = new Map();
   if (fs.existsSync(DB_FILE)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
@@ -804,6 +803,9 @@ function initState() {
             passwords.set(uid, val.startsWith(HASH_PREFIX) ? val : hashPassword(val));
           }
         }
+      }
+      if (Array.isArray(parsed?.revokedBefore)) {
+        for (const [uid, ts] of parsed.revokedBefore) if (uid && Number.isFinite(ts)) revokedBefore.set(uid, ts);
       }
       if (Array.isArray(parsed?.authCodes)) {
         const now = Date.now();
@@ -836,10 +838,6 @@ function initState() {
     if (!primary.name || primary.name === 'Primary Admin' || primary.name === 'Rence Admin') {
       primary.name = 'Charles (Dev & Maintenance)';
     }
-    const existingStored = passwords.get(primary.auth_user_id);
-    if (!existingStored || verifyPassword('RenceAdmin2026!', existingStored)) {
-      passwords.set(primary.auth_user_id, hashPassword('p1Admin@renceltd'));
-    }
   }
   const companyAdmin = tables.staff.find((s) => s.auth_user_id === 'auth-company-admin-8' || s.id === 8);
   if (companyAdmin) {
@@ -867,7 +865,7 @@ function initState() {
     nextIds[k] = Math.max(Number(nextIds[k]) || 0, maxId + 1);
   }
 
-  const dbState = { tables, nextIds, passwords, tokens: new Map(), authCodes: tablesInitCodes };
+  const dbState = { tables, nextIds, passwords, tokens: new Map(), authCodes: tablesInitCodes, revokedBefore };
   persistState(dbState);
   return dbState;
 }
@@ -877,7 +875,11 @@ if (!g.__RENCE_MOCK_DB__) {
   g.__RENCE_MOCK_DB__ = initState();
 }
 if (!g.__RENCE_SIGNING_KEY__) {
-  g.__RENCE_SIGNING_KEY__ = process.env.JWT_SECRET || process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+  const configured = process.env.JWT_SECRET || process.env.SESSION_SECRET;
+  if (!configured && (process.env.NODE_ENV === 'production' || process.env.VERCEL)) {
+    throw new Error('JWT_SECRET must be set in production so sessions survive restarts and serverless instances.');
+  }
+  g.__RENCE_SIGNING_KEY__ = configured || crypto.randomBytes(32).toString('hex');
 }
 
 const state = g.__RENCE_MOCK_DB__;
@@ -910,9 +912,11 @@ function parseToken(token) {
     const b = Buffer.from(expected);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    if (payload?.sub && payload?.email) {
-      return { id: payload.sub, email: payload.email };
-    }
+    if (!payload?.sub || !payload?.email || !Number.isFinite(payload.iat)) return null;
+    if (Date.now() - payload.iat > TOKEN_TTL_MS) return null;
+    const revoked = state.revokedBefore?.get(payload.sub);
+    if (revoked && payload.iat < revoked) return null;
+    return { id: payload.sub, email: payload.email };
   } catch {
     return null;
   }
@@ -1189,16 +1193,18 @@ function findStaffCandidates(rawIdentifier) {
     if (normPhone.length >= 9 && s.phone && normalizePhone(s.phone) === normPhone) return true;
     return false;
   });
-  if (direct.length > 0 || !isEmailAttempt) return direct;
+  // Password sign-in only matches the staff member's own email or phone. Shared company
+  // inboxes are not mapped to every Admin/Dev account any more.
+  return direct;
+}
 
-  const settings = state.tables.settings?.[0];
-  const companyEmails = [settings?.email, settings?.listings_email]
-    .map((v) => String(v || '').trim().toLowerCase())
-    .filter(Boolean);
-  if (companyEmails.includes(normEmail)) {
-    return state.tables.staff.filter((s) => s.role === 'admin' || s.role === 'dev');
+function revokeAllForUser(uid) {
+  if (!uid) return;
+  state.revokedBefore.set(uid, Date.now());
+  for (const [tok, usr] of state.tokens.entries()) {
+    if (usr?.id === uid) state.tokens.delete(tok);
   }
-  return [];
+  persistState(state);
 }
 
 const mockSupabase = {
@@ -1330,7 +1336,7 @@ const mockSupabase = {
     async updateOwnPassword(authUserId, newPassword) {
       if (!authUserId) return { error: { message: 'Missing auth user id.' } };
       state.passwords.set(authUserId, hashPassword(newPassword));
-      persistState(state);
+      revokeAllForUser(authUserId);
       return { error: null };
     },
     createEmailCode(email, purpose) {
@@ -1386,10 +1392,7 @@ const mockSupabase = {
       return removed;
     },
     revokeUserTokens(uid) {
-      if (!uid) return;
-      for (const [tok, usr] of state.tokens.entries()) {
-        if (usr?.id === uid) state.tokens.delete(tok);
-      }
+      revokeAllForUser(uid);
     },
     getDiagnostics() {
       let dbFileBytes = 0;
@@ -1436,6 +1439,7 @@ const mockSupabase = {
         if (!uid) return { data: null, error: { message: 'Missing user id.' } };
         if (attrs.password) {
           state.passwords.set(uid, hashPassword(attrs.password));
+          revokeAllForUser(uid);
         }
         if (attrs.email) {
           const norm = String(attrs.email).trim().toLowerCase();
@@ -1448,10 +1452,7 @@ const mockSupabase = {
       },
       async deleteUser(uid) {
         state.passwords.delete(uid);
-        for (const [tok, usr] of state.tokens.entries()) {
-          if (usr?.id === uid) state.tokens.delete(tok);
-        }
-        persistState(state);
+        revokeAllForUser(uid);
         return { data: {}, error: null };
       },
     },
@@ -1460,7 +1461,8 @@ const mockSupabase = {
     from() {
       return {
         async upload(filePath, buffer) {
-          const dest = path.join(uploadsDir, filePath);
+          const dest = path.resolve(uploadsDir, filePath);
+          if (!dest.startsWith(uploadsDir + path.sep)) return { data: null, error: { message: 'Invalid upload path.' } };
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           fs.writeFileSync(dest, buffer);
           return { data: { path: filePath }, error: null };

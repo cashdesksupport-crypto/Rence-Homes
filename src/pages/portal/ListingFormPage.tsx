@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Camera, Link2, Plus, Trash2, UploadCloud, X, MapPin, CalendarRange } from 'lucide-react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Camera, Link2, Plus, UploadCloud, X, MapPin, CalendarRange } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { BlockedRange, Listing, ListingStatus, ListingType } from '../../lib/types';
 import { useAuth } from '../../contexts/AuthContext';

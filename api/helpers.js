@@ -1,14 +1,19 @@
 import { createClient } from '@supabase/supabase-js';
 
-const hasRemoteUrl = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL);
-const hasRemoteAnon = Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-const useMock = !hasRemoteUrl || (!process.env.SUPABASE_SERVICE_ROLE_KEY && !hasRemoteAnon);
-
-export const hasServiceKey = useMock || Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-export const supabase =
-  useMock || process.env.SUPABASE_SERVICE_ROLE_KEY
-    ? (await import('./db-client.js')).default
-    : createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const remoteUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+/**
+ * Real Supabase is used whenever a URL and the service role key are configured.
+ * The local JSON store is a development fallback only: it cannot persist on Vercel/serverless.
+ */
+export const usingLocalStore = !(remoteUrl && serviceKey);
+if (usingLocalStore && process.env.VERCEL) {
+  console.warn('[api] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set. The local JSON store does not persist on Vercel; data and uploads will be lost.');
+}
+export const hasServiceKey = true;
+export const supabase = usingLocalStore
+  ? (await import('./db-client.js')).default
+  : createClient(remoteUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
 /* ----------------------------- HTTP helpers ----------------------------- */
 

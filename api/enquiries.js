@@ -3,6 +3,20 @@ import {
   notifyAdmins, staffMap, withAgent, badRequest, notFound, forbidden, text, validPhone, validEmail,
 } from './helpers.js';
 
+// Best-effort spam guard for the public enquiry form: 5 submissions / 10 min per IP (per instance).
+const publicHits = new Map();
+function publicRateLimited(req) {
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.socket?.remoteAddress || 'unknown');
+  const now = Date.now();
+  const rec = publicHits.get(ip);
+  if (!rec || now - rec.start > 10 * 60 * 1000) {
+    publicHits.set(ip, { start: now, count: 1 });
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > 5;
+}
+
 export const ENQUIRY_STATUSES = ['new', 'contacted', 'viewing scheduled', 'negotiating', 'won', 'lost'];
 
 export default withHandler(async (req, res) => {
@@ -33,6 +47,13 @@ export default withHandler(async (req, res) => {
     const hasAuth = Boolean(String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim());
     const ctx = hasAuth ? await authenticate(req) : null;
     if (ctx) requireWrite(ctx);
+    if (!ctx) {
+      // Honeypot: the public form sends an empty hidden "website" field; bots tend to fill it.
+      if (body.website) return res.status(201).json({ ok: true });
+      if (publicRateLimited(req)) {
+        return res.status(429).json({ error: 'Too many enquiries from this connection. Please wait a few minutes or call us.' });
+      }
+    }
 
     const name = text(body.name, 'Name', { required: true, max: 120 });
     const phone = text(body.phone, 'Phone', { required: true, max: 30 });
