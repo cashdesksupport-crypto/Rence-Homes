@@ -963,6 +963,20 @@ function projectRow(row, cols) {
   return out;
 }
 
+/** Compares two column values like Postgres would: numbers numerically, timestamps by instant. Null sorts as NaN (no match). */
+function compareValues(a, b) {
+  if (a === null || a === undefined) return NaN;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  const sa = String(a);
+  const sb = String(b);
+  if (/^\d{4}-\d{2}-\d{2}T/.test(sa) || /^\d{4}-\d{2}-\d{2}T/.test(sb)) {
+    const ta = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(sa) ? `${sa}T00:00:00Z` : sa);
+    const tb = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(sb) ? `${sb}T00:00:00Z` : sb);
+    if (!Number.isNaN(ta) && !Number.isNaN(tb)) return ta - tb;
+  }
+  return sa < sb ? -1 : sa > sb ? 1 : 0;
+}
+
 class QueryBuilder {
   constructor(tableName) {
     this.tableName = tableName;
@@ -1009,6 +1023,31 @@ class QueryBuilder {
 
   neq(col, val) {
     this.filters.push((r) => r[col] !== val);
+    return this;
+  }
+
+  gte(col, val) {
+    this.filters.push((r) => compareValues(r[col], val) >= 0);
+    return this;
+  }
+
+  gt(col, val) {
+    this.filters.push((r) => compareValues(r[col], val) > 0);
+    return this;
+  }
+
+  lte(col, val) {
+    this.filters.push((r) => compareValues(r[col], val) <= 0);
+    return this;
+  }
+
+  lt(col, val) {
+    this.filters.push((r) => compareValues(r[col], val) < 0);
+    return this;
+  }
+
+  is(col, val) {
+    this.filters.push((r) => (val === null ? r[col] === null || r[col] === undefined : r[col] === val));
     return this;
   }
 
