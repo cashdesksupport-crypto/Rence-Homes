@@ -1,4 +1,5 @@
 import { supabase, usingLocalStore, validEmail, validPhone, normalizePhone, logAudit } from './helpers.js';
+import crypto from 'node:crypto';
 import { isResendConfigured, sendAuthCodeEmail } from './email.js';
 
 /**
@@ -361,6 +362,74 @@ routes['POST password-reset/confirm'] = async (req, res) => {
   return res.json({ ...authResult, message: 'Password updated. You are now signed in.' });
 };
 
+
+/* ------------------------------ Google sign-in (local store) ------------------------------ */
+// Verifies a Google Identity Services ID token on the server and signs in the matching staff member.
+// With real Supabase configured, the frontend uses Supabase's Google provider instead.
+
+const GOOGLE_CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
+let googleKeys = { keys: [], fetchedAt: 0 };
+
+async function googleJwks(forceRefresh = false) {
+  if (!forceRefresh && googleKeys.keys.length && Date.now() - googleKeys.fetchedAt < 60 * 60 * 1000) return googleKeys.keys;
+  const r = await fetch(GOOGLE_CERTS_URL);
+  if (!r.ok) throw new Error('Could not reach Google to verify the sign-in.');
+  const body = await r.json();
+  googleKeys = { keys: body.keys || [], fetchedAt: Date.now() };
+  return googleKeys.keys;
+}
+
+async function verifyGoogleIdToken(idToken, clientId) {
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) return null;
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (header.alg !== 'RS256' || !header.kid) return null;
+  let jwk = (await googleJwks()).find((k) => k.kid === header.kid);
+  if (!jwk) jwk = (await googleJwks(true)).find((k) => k.kid === header.kid);
+  if (!jwk) return null;
+  const key = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), key, Buffer.from(parts[2], 'base64url'));
+  if (!ok) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (!['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss)) return null;
+  if (payload.aud !== clientId) return null;
+  if (!payload.exp || payload.exp < now - 30) return null;
+  if (payload.email_verified !== true && payload.email_verified !== 'true') return null;
+  return payload;
+}
+
+routes['POST google'] = async (req, res) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
+  if (!clientId) return res.status(503).json({ error: 'Google sign-in is not configured. Add GOOGLE_CLIENT_ID on the server.' });
+  const credential = String(req.body?.credential || '');
+  if (!credential) return res.status(400).json({ error: 'Missing Google credential.' });
+  const claims = await verifyGoogleIdToken(credential, clientId);
+  if (!claims?.email) return res.status(401).json({ error: 'Google sign-in could not be verified. Please try again.' });
+  const email = String(claims.email).trim().toLowerCase();
+  const { data: byPrimary } = await supabase.from('staff').select('*').ilike('email', email).maybeSingle();
+  let staffRow = byPrimary;
+  if (!staffRow) {
+    const { data: bySecondary } = await supabase.from('staff').select('*').ilike('secondary_email', email).maybeSingle();
+    staffRow = bySecondary;
+  }
+  if (!staffRow) {
+    return res.status(403).json({ error: `${email} is not registered on the team. Ask Dev & Maintenance or an Administrator to add it in Team first.` });
+  }
+  if (staffRow.status === 'disabled') {
+    return res.status(403).json({ error: 'This account has been disabled. Contact Dev & Maintenance or an Administrator.' });
+  }
+  const authResult = await supabase.auth.issueSessionForStaff(staffRow);
+  setSessionCookie(req, res, authResult.session.access_token);
+  await logAudit({ staffId: staffRow.id, profile: staffRow }, 'staff.google_signin', 'staff', staffRow.id, { email });
+  return res.json(authResult);
+};
 
 function routeName(req) {
   const fromQuery = req.query?.route;
