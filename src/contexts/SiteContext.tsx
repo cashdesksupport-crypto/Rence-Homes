@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { useFetch } from '../lib/hooks';
 import type { Settings } from '../lib/types';
 
-export const DEFAULT_SITE: Settings = {
+const DEFAULT_SITE: Settings = {
   id: 1,
   company_name: 'Rence Homes Limited',
   tagline: 'Real Estate Redefined.',

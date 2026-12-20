@@ -1,13 +1,14 @@
 import {
   supabase, withHandler, authenticate, requireRoles, requireWrite, assertOwns, applyScope, enrichReservations, validateReservationDates,
   computedSubtotal, computedTotal, defaultCommissionRate, isOneOffSaleListing, syncReservationAndListingState,
-  isDate, daysBetween, logAudit, notifyAdmins, badRequest, notFound, text, num, forbidden, conflict, fmtMoney, todayISO,
+  isDate, daysBetween, logAudit, notifyAdmins, notify, paymentConfirmerIds, canConfirmPayments, badRequest, notFound, text, num,
+  forbidden, conflict, fmtMoney, todayISO, addDays, nowISO,
 } from './helpers.js';
 
 export const RESERVATION_STATUSES = ['reserved', 'active', 'completed', 'cancelled'];
 
 async function nextRef() {
-  const year = new Date().toISOString().slice(0, 4);
+  const year = todayISO().slice(0, 4);
   const prefix = `RES-${year}-`;
   const { data } = await supabase.from('reservations').select('ref').like('ref', `${prefix}%`);
   let maxSeq = 0;
@@ -19,6 +20,27 @@ async function nextRef() {
   return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
 }
 
+const RESERVABLE_LISTING_STATUSES = ['published', 'reserved'];
+
+/** A land plot or house for sale can only carry one open (or completed) sale at a time. */
+async function assertOneOffAvailable(listing, excludeId = null) {
+  if (!isOneOffSaleListing(listing)) return;
+  let query = supabase.from('reservations').select('id, ref, status').eq('listing_id', listing.id).in('status', ['reserved', 'active', 'completed']);
+  if (excludeId) query = query.neq('id', excludeId);
+  const { data, error } = await query;
+  if (error) throw error;
+  if ((data || []).length) {
+    const other = data[0];
+    throw conflict(`"${listing.title}" already has ${other.status === 'completed' ? 'a completed sale' : 'an open reservation'} (${other.ref}). Cancel it before reserving this listing again.`);
+  }
+}
+
+async function receivedTotal(reservationId) {
+  const { data, error } = await supabase.from('payments').select('amount').eq('reservation_id', reservationId).eq('status', 'received');
+  if (error) throw error;
+  return (data || []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+}
+
 async function releaseListingIfUnused(listingId, ctx) {
   const { data: listing } = await supabase.from('listings').select('*').eq('id', listingId).maybeSingle();
   if (!listing || !isOneOffSaleListing(listing) || listing.status !== 'reserved') return;
@@ -28,7 +50,7 @@ async function releaseListingIfUnused(listingId, ctx) {
     .eq('listing_id', listingId)
     .in('status', ['reserved', 'active', 'completed']);
   if (!(open || []).length) {
-    await supabase.from('listings').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', listingId);
+    await supabase.from('listings').update({ status: 'published', updated_at: nowISO() }).eq('id', listingId);
     await logAudit(ctx, 'listing.auto_status', 'listings', listingId, {
       title: listing.title,
       from: 'reserved',
@@ -63,13 +85,23 @@ export default withHandler(async (req, res) => {
     if (ctx.role === 'agent' && (client.agent_id !== ctx.staffId || listing.agent_id !== ctx.staffId)) {
       throw forbidden('Agents can only reserve their own listings for their own clients.');
     }
-    if (['sold', 'archived', 'maintenance'].includes(listing.status)) {
-      throw badRequest(`This listing is ${listing.status} and cannot be reserved. Choose another listing.`);
+    if (!RESERVABLE_LISTING_STATUSES.includes(listing.status)) {
+      throw badRequest(
+        ['draft', 'pending'].includes(listing.status)
+          ? 'This listing is not published yet. Publish it (via Approvals) before logging a sale or reservation.'
+          : `This listing is ${listing.status} and cannot be reserved. Choose another listing.`,
+      );
     }
-    const status = RESERVATION_STATUSES.includes(body.status) ? body.status : 'reserved';
+    if (body.status !== undefined && body.status !== '' && !['reserved', 'active'].includes(body.status)) {
+      throw badRequest('A new reservation starts as Reserved or Active. It completes automatically once fully paid.');
+    }
+    const status = body.status === 'active' ? 'active' : 'reserved';
+    await assertOneOffAvailable(listing);
     const start_date = body.start_date ? String(body.start_date) : null;
-    const end_date = body.end_date ? String(body.end_date) : null;
-    if ((listing.type === 'stay' || listing.type === 'car') && (!start_date || !end_date)) {
+    const dated = listing.type === 'stay' || listing.type === 'car';
+    // Sales (land / house) use start_date as the agreement / payment-plan start date and have no end date.
+    const end_date = dated && body.end_date ? String(body.end_date) : null;
+    if (dated && (!start_date || !end_date)) {
       throw badRequest(listing.type === 'stay' ? 'Check-in and check-out dates are required.' : 'Pickup and return dates are required.');
     }
     if ((start_date && !isDate(start_date)) || (end_date && !isDate(end_date))) throw badRequest('Enter valid start and end dates.');
@@ -114,12 +146,15 @@ export default withHandler(async (req, res) => {
       status,
       notes: text(body.notes, 'Notes', { max: 2000 }),
     };
+    const depositStatus = canConfirmPayments(ctx) ? 'received' : 'pending';
+    const paidDate = body.paid_date && isDate(String(body.paid_date)) ? String(body.paid_date) : todayISO();
+    if (depositAmount > 0 && paidDate > addDays(todayISO(), 1)) throw badRequest('The deposit date cannot be in the future.');
+
     const { data, error } = await supabase.from('reservations').insert(row).select('*').single();
     if (error) throw error;
     await logAudit(ctx, 'reservation.created', 'reservations', data.id, { ref: data.ref, listing_id: listingId, client_id: clientId, total, discount });
 
-    if (depositAmount > 0 && status !== 'cancelled') {
-      const paidDate = body.paid_date && isDate(String(body.paid_date)) ? String(body.paid_date) : todayISO();
+    if (depositAmount > 0) {
       const method = text(body.deposit_method, 'Deposit method', { max: 40 }) || 'M-Pesa';
       const reference = text(body.deposit_reference, 'Deposit reference', { max: 80 });
       const { data: paymentRow, error: payErr } = await supabase
@@ -130,7 +165,7 @@ export default withHandler(async (req, res) => {
           amount: depositAmount,
           method,
           purpose: depositAmount >= total - 0.5 ? 'full payment' : 'deposit',
-          status: 'received',
+          status: depositStatus,
           reference,
           paid_date: paidDate,
           recorded_by: ctx.staffId,
@@ -144,7 +179,12 @@ export default withHandler(async (req, res) => {
         amount: depositAmount,
         method,
         reference,
+        status: depositStatus,
       });
+      if (depositStatus === 'pending') {
+        const confirmers = (await paymentConfirmerIds()).filter((id) => id !== ctx.staffId);
+        await notify(confirmers, 'payment', `${ctx.profile.name} logged a ${fmtMoney(depositAmount)} deposit on ${data.ref}. It is pending your confirmation.`, '/portal/payments?status=pending');
+      }
     }
 
     await syncReservationAndListingState(data.id, ctx);
@@ -168,10 +208,24 @@ export default withHandler(async (req, res) => {
     const { data: listing } = await supabase.from('listings').select('*').eq('id', existing.listing_id).maybeSingle();
     if (!listing) throw notFound('The listing for this reservation no longer exists.');
 
-    const status = body.status !== undefined ? body.status : existing.status;
+    const status = body.status !== undefined && body.status !== '' ? body.status : existing.status;
     if (!RESERVATION_STATUSES.includes(status)) throw badRequest('Choose a valid reservation status.');
+    const dated = listing.type === 'stay' || listing.type === 'car';
     const start_date = body.start_date !== undefined ? (body.start_date ? String(body.start_date) : null) : existing.start_date;
-    const end_date = body.end_date !== undefined ? (body.end_date ? String(body.end_date) : null) : existing.end_date;
+    const end_date = !dated ? null : body.end_date !== undefined ? (body.end_date ? String(body.end_date) : null) : existing.end_date;
+    if ((start_date && !isDate(start_date)) || (end_date && !isDate(end_date))) throw badRequest('Enter valid start and end dates.');
+    const paidSoFar = await receivedTotal(id);
+    if (status !== existing.status) {
+      if (existing.status === 'cancelled') {
+        if (!RESERVABLE_LISTING_STATUSES.includes(listing.status)) {
+          throw badRequest(`This listing is now ${listing.status}. The cancelled reservation cannot be reopened.`);
+        }
+        await assertOneOffAvailable(listing, id);
+      }
+      if (status === 'completed' && paidSoFar < Number(existing.total || 0) - 0.5) {
+        throw badRequest('A reservation completes automatically once received payments cover the agreed total. Record or confirm the outstanding payments first.');
+      }
+    }
     if ((listing.type === 'stay' || listing.type === 'car') && (!start_date || !end_date)) {
       throw badRequest('This reservation needs both a start and an end date.');
     }
@@ -185,6 +239,10 @@ export default withHandler(async (req, res) => {
       total = computedTotal(listing, start_date, end_date, agreed, discount);
     } else if (start_date !== existing.start_date || end_date !== existing.end_date || body.discount !== undefined) {
       total = computedTotal(listing, start_date, end_date, null, discount);
+    }
+
+    if (total < paidSoFar - 0.5) {
+      throw badRequest(`The agreed total cannot be less than the ${fmtMoney(paidSoFar)} already received. Void a payment first if it was recorded in error.`);
     }
 
     const instalmentMonths =
@@ -240,7 +298,7 @@ export default withHandler(async (req, res) => {
     assertOwns(ctx, existing, 'reservation');
     const { count } = await supabase.from('payments').select('id', { count: 'exact', head: true }).eq('reservation_id', id);
     if ((count || 0) > 0) {
-      throw conflict(`This reservation has ${count} payment${count > 1 ? 's' : ''} recorded. Delete those payments first, or cancel the reservation instead.`);
+      throw conflict(`This reservation has ${count} payment${count > 1 ? 's' : ''} recorded (including voided ones). Payments are kept for the financial record, so cancel the reservation instead.`);
     }
     await supabase.from('reservations').delete().eq('id', id);
     await logAudit(ctx, 'reservation.deleted', 'reservations', id, { ref: existing.ref });

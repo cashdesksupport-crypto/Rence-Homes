@@ -178,6 +178,9 @@ export default withHandler(async (req, res) => {
     const { data: existing } = await supabase.from('listings').select('*').eq('id', id).maybeSingle();
     if (!existing) throw notFound('That listing no longer exists.');
     assertOwns(ctx, existing, 'listing');
+    if (ctx.role === 'agent' && !AGENT_STATUSES.includes(existing.status)) {
+      throw forbidden('Agents can only delete their own Draft or Pending listings. Ask an Administrator to archive a live listing.');
+    }
     const [reservations, enquiries, viewings] = await Promise.all([
       supabase.from('reservations').select('id', { count: 'exact', head: true }).eq('listing_id', id),
       supabase.from('enquiries').select('id', { count: 'exact', head: true }).eq('listing_id', id),

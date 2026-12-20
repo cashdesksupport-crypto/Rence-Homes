@@ -1,6 +1,6 @@
 import {
   supabase, withHandler, authenticate, requireRoles, requireWrite, assertOwns, applyScope, logAudit, notifyAdmins, staffMap, withAgent,
-  badRequest, notFound, text, validPhone, validEmail, conflict,
+  badRequest, notFound, text, validPhone, validEmail, conflict, forbidden, clientScopeLimited, assertClientAccess,
 } from './helpers.js';
 
 export default withHandler(async (req, res) => {
@@ -8,9 +8,7 @@ export default withHandler(async (req, res) => {
     const ctx = await authenticate(req);
     requireRoles(ctx, ['admin', 'manager', 'agent', 'accountant', 'viewer'], 'Your role does not have access to client records.');
     let query = supabase.from('clients').select('*');
-    if (ctx.role === 'agent' || (ctx.role === 'manager' && !ctx.profile.can_view_all_clients)) {
-      query = query.eq('agent_id', ctx.staffId);
-    }
+    if (clientScopeLimited(ctx)) query = query.eq('agent_id', ctx.staffId);
     if (req.query.q) {
       const term = String(req.query.q).replace(/[%_,*()]/g, '').slice(0, 60);
       query = query.or(`name.ilike.*${term}*,phone.ilike.*${term}*,email.ilike.*${term}*`);
@@ -61,7 +59,7 @@ export default withHandler(async (req, res) => {
     const { data: existing, error } = await supabase.from('clients').select('*').eq('id', id).maybeSingle();
     if (error) throw error;
     if (!existing) throw notFound('That client no longer exists.');
-    assertOwns(ctx, existing, 'client');
+    assertClientAccess(ctx, existing);
     const patch = {};
     if (body.name !== undefined) patch.name = text(body.name, 'Name', { required: true, max: 120 });
     if (body.phone !== undefined) {
@@ -76,11 +74,12 @@ export default withHandler(async (req, res) => {
     if (body.notes !== undefined) patch.notes = text(body.notes, 'Notes', { max: 2000 });
     if (body.source !== undefined) patch.source = text(body.source, 'Source', { max: 60 });
     if (body.agent_id !== undefined && Number(body.agent_id) !== existing.agent_id) {
-      if (ctx.role === 'agent') throw conflict('Only an Administrator or Manager can reassign a client to another agent.');
+      if (ctx.role === 'agent') throw forbidden('Only an Administrator or Manager can reassign a client to another agent.');
       const { data: agent } = await supabase.from('staff').select('id, status').eq('id', Number(body.agent_id)).maybeSingle();
       if (!agent || agent.status !== 'active') throw badRequest('Choose an active staff member as the assigned agent.');
       patch.agent_id = agent.id;
     }
+    if (!Object.keys(patch).length) throw badRequest('Nothing to update.');
     const { data: updated, error: updateError } = await supabase.from('clients').update(patch).eq('id', id).select('*').single();
     if (updateError) throw updateError;
     await logAudit(ctx, 'client.updated', 'clients', id, { name: updated.name });
@@ -94,7 +93,7 @@ export default withHandler(async (req, res) => {
     const id = Number(req.body?.id);
     const { data: existing } = await supabase.from('clients').select('*').eq('id', id).maybeSingle();
     if (!existing) throw notFound('That client no longer exists.');
-    assertOwns(ctx, existing, 'client');
+    assertClientAccess(ctx, existing);
     const [viewings, reservations, enquiries] = await Promise.all([
       supabase.from('viewings').select('id', { count: 'exact', head: true }).eq('client_id', id),
       supabase.from('reservations').select('id', { count: 'exact', head: true }).eq('client_id', id),

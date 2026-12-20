@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Check, ChevronRight, ImageOff, Mail } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
 import type { Listing } from '../../lib/types';
 import { useSite } from '../../contexts/SiteContext';
-import { PageHero, Section, ListingFacts, EnquiryForm, LocationPanel, AgentPanel, ListingCard, priceText, fallbackImage } from '../../components/public/shared';
+import { PageHero, Section, ListingFacts, EnquiryForm, LocationPanel, AgentPanel, ListingCard } from '../../components/public/shared';
+import { priceText, fallbackImage } from '../../components/public/listing-images';
 import { StatusPill, Button } from '../../components/ui';
 import { typeLabel, TYPE_ROUTE } from '../../lib/constants';
 import { mailLink } from '../../lib/links';
@@ -15,10 +16,11 @@ export default function ListingDetail() {
   const { data: listing, loading, error } = useFetch<Listing>(`/public/listings?id=${Number(id) || 0}`);
   const { data: similar } = useFetch<Listing[]>(listing ? `/public/listings?type=${listing.type}` : null);
   const [active, setActive] = useState(0);
-
-  useEffect(() => {
+  const [activeFor, setActiveFor] = useState(id);
+  if (activeFor !== id) {
+    setActiveFor(id);
     setActive(0);
-  }, [id]);
+  }
 
   if (loading) {
     return (

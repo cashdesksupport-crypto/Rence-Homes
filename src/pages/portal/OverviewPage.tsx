@@ -86,6 +86,11 @@ export default function OverviewPage() {
                 Review {kpis.pending_approvals} approval{kpis.pending_approvals > 1 ? 's' : ''}
               </Link>
             )}
+            {can(role, 'confirmPayments') && (kpis.pending_payments ?? 0) > 0 && (
+              <Link to="/portal/payments?status=pending" className="inline-flex h-11 items-center rounded-lg border border-brand-amber/40 bg-brand-amber/10 px-4 text-sm font-semibold text-amber-800 hover:bg-brand-amber/20">
+                Confirm {kpis.pending_payments} payment{(kpis.pending_payments ?? 0) > 1 ? 's' : ''} ({fmtKES(kpis.pending_payments_value ?? 0)})
+              </Link>
+            )}
             {can(role, 'recordPayments') && (
               <Link to="/portal/reservations" className="inline-flex h-11 items-center rounded-lg bg-navy px-4 text-sm font-semibold text-white hover:bg-navy-accent">
                 Sales & Reservations
@@ -248,7 +253,7 @@ export default function OverviewPage() {
                 </Link>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-ink-muted">Open reservations with balances owed.</p>
+            <p className="mt-0.5 text-xs text-ink-muted">Instalment plans in arrears, ended stays or hires with a balance, and unpaid sales older than 30 days.</p>
             <ul className="mt-3 space-y-2">
               {overdue.length === 0 && <li className="rounded-lg bg-mist p-3 text-sm text-ink-muted">No overdue balances.</li>}
               {overdue.map((r) => (
@@ -256,9 +261,9 @@ export default function OverviewPage() {
                   <Link to="/portal/reservations" className="flex items-center justify-between gap-3 rounded-lg border border-line p-3 text-sm transition hover:bg-mist">
                     <span className="min-w-0">
                       <span className="block truncate font-semibold text-ink">{r.client_name}</span>
-                      <span className="block truncate text-xs text-ink-muted">{r.ref} · {r.listing_title}</span>
+                      <span className="block truncate text-xs text-ink-muted">{r.ref} · {r.listing_title}{r.overdue && r.days_overdue ? ` · ${r.days_overdue} days overdue` : ''}</span>
                     </span>
-                    <span className="tabular shrink-0 font-mono text-xs font-semibold text-danger">{fmtKES(r.balance)}</span>
+                    <span className="tabular shrink-0 text-right font-mono text-xs font-semibold text-danger">{fmtKES(r.overdue ? r.arrears ?? r.balance : r.balance)}{r.overdue && <span className="block font-sans text-[10px] font-normal text-ink-muted">arrears of {fmtKES(r.balance)}</span>}</span>
                   </Link>
                 </li>
               ))}

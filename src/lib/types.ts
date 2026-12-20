@@ -174,11 +174,35 @@ export interface Reservation {
   commission_total?: number;
   commission_earned?: number;
   net_revenue?: number;
+  plan_start_date?: string | null;
+  deposit_paid?: number | null;
+  instalment_amount?: number | null;
+  instalment_schedule?: InstalmentRow[] | null;
+  instalments_paid?: number | null;
+  next_due_date?: string | null;
+  next_due_amount?: number | null;
+  expected_to_date?: number | null;
+  arrears?: number;
+  overdue?: boolean;
+  days_overdue?: number;
   payment_plan: string | null;
   status: ReservationStatus;
   notes: string | null;
   created_at: string;
 }
+
+export type InstalmentStatus = 'paid' | 'partial' | 'due' | 'overdue' | 'upcoming';
+
+export interface InstalmentRow {
+  no: number;
+  due_date: string;
+  amount: number;
+  paid_amount: number;
+  outstanding: number;
+  status: InstalmentStatus;
+}
+
+export type PaymentStatus = 'pending' | 'received' | 'voided';
 
 export interface Payment {
   id: number;
@@ -192,7 +216,7 @@ export interface Payment {
   amount: number;
   method: PaymentMethod | string;
   purpose: string | null;
-  status: string;
+  status: PaymentStatus | string;
   reference: string | null;
   paid_date: string;
   recorded_by: number | null;
@@ -263,6 +287,11 @@ export interface Overview {
     net_revenue?: number;
     expected_monthly_instalments?: number;
     closed_sales?: number;
+    overdue_count?: number;
+    overdue_arrears?: number;
+    pending_payments?: number;
+    pending_payments_value?: number;
+    can_confirm_payments?: boolean;
   };
   today: Reservation[];
   alerts: FleetAlert[];

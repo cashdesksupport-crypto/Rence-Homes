@@ -8,7 +8,7 @@ export type Permission =
   | 'manageSamples'
   | 'viewAudit'
   | 'recordPayments'
-  | 'deletePayments'
+  | 'confirmPayments'
   | 'assignAgents'
   | 'seeAll'
   | 'write'
@@ -22,6 +22,11 @@ export type Permission =
   | 'viewAlerts'
   | 'viewReports';
 
+/**
+ * Mirrors the server checks in api/helpers.js (requireWrite, requirePaymentWrite, requirePaymentConfirm,
+ * requireManager, requireAdmin, requireDev) and each handler's requireRoles list. Keep them in sync.
+ * confirmPayments = confirm pending payments to received and void payments (dev, admin, manager, accountant).
+ */
 const ALL_ADMIN_PERMISSIONS: Permission[] = [
   'publish',
   'manageTeam',
@@ -29,7 +34,7 @@ const ALL_ADMIN_PERMISSIONS: Permission[] = [
   'manageSamples',
   'viewAudit',
   'recordPayments',
-  'deletePayments',
+  'confirmPayments',
   'assignAgents',
   'seeAll',
   'write',
@@ -52,7 +57,7 @@ const matrix: Record<Role, Permission[]> = {
     'manageSettings',
     'viewAudit',
     'recordPayments',
-    'deletePayments',
+    'confirmPayments',
     'assignAgents',
     'seeAll',
     'write',
@@ -80,7 +85,7 @@ const matrix: Record<Role, Permission[]> = {
   ],
   accountant: [
     'recordPayments',
-    'deletePayments',
+    'confirmPayments',
     'seeAll',
     'viewClients',
     'viewReservations',
