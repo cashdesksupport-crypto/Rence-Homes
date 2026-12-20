@@ -1,5 +1,6 @@
 import {
   supabase, withHandler, authenticate, requireRoles, applyScope, enrichReservations, fleetAlerts, staffMap, todayISO, addDays,
+  clientScopeLimited,
 } from './helpers.js';
 
 export default withHandler(async (req) => {
@@ -14,7 +15,7 @@ export default withHandler(async (req) => {
   const [listings, enquiries, clients, viewings, reservationResult, staff] = await Promise.all([
     applyScope(supabase.from('listings').select('*'), ctx),
     applyScope(supabase.from('enquiries').select('*'), ctx),
-    ctx.role === 'agent' || (ctx.role === 'manager' && !ctx.profile.can_view_all_clients)
+    clientScopeLimited(ctx)
       ? supabase.from('clients').select('*').eq('agent_id', ctx.staffId)
       : supabase.from('clients').select('*'),
     applyScope(supabase.from('viewings').select('*'), ctx),
@@ -31,6 +32,8 @@ export default withHandler(async (req) => {
   }
   const reservations = await enrichReservations(reservationRows);
   const received = payments.filter((p) => p.status === 'received');
+  const pending = payments.filter((p) => p.status === 'pending');
+  const voided = payments.filter((p) => p.status === 'voided');
 
   const listingRows = listings.data || [];
   const byType = {};
@@ -152,6 +155,12 @@ export default withHandler(async (req) => {
       net_revenue: netRevenue,
       avg_deal_value: avgDealValue,
       expected_monthly_instalments: expectedMonthlyInstalments,
+      pending_payments: pending.length,
+      pending_payments_value: pending.reduce((s, p) => s + Number(p.amount || 0), 0),
+      voided_payments: voided.length,
+      voided_payments_value: voided.reduce((s, p) => s + Number(p.amount || 0), 0),
+      overdue_instalment_plans: activeReservations.filter((r) => r.overdue).length,
+      instalment_arrears: activeReservations.reduce((s, r) => s + Number(r.arrears || 0), 0),
     },
     listings_by_type: byType,
     listings_by_status: byStatus,

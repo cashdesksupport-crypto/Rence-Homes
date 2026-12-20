@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Pencil, Phone, MessageCircle, CalendarPlus, BookPlus, CreditCard, Mail, UserX, ArrowLeft } from 'lucide-react';
 import { useFetch } from '../../lib/hooks';
@@ -8,7 +8,7 @@ import { can } from '../../lib/permissions';
 import { fmtKES, fmtDate, initials } from '../../lib/format';
 import { waLink } from '../../lib/links';
 import { Button, Card, ErrorState, PageHeader, Spinner, StatusPill, Th, Td } from '../../components/ui';
-import { ClientForm, DataTable, PaymentForm, ReservationForm, ViewingForm } from '../../components/portal/shared';
+import { ClientForm, DataTable, InstalmentSchedule, InstalmentStatusLine, PaymentForm, ReservationForm, ViewingForm } from '../../components/portal/shared';
 
 export default function ClientDetailPage() {
   const { id } = useParams();
@@ -25,6 +25,7 @@ export default function ClientDetailPage() {
   const [reservationOpen, setReservationOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [selectedReservationId, setSelectedReservationId] = useState<number | undefined>(undefined);
+  const [scheduleFor, setScheduleFor] = useState<number | null>(null);
 
   if (loading) return <Spinner label="Loading client…" />;
   if (error) return <ErrorState message={error} />;
@@ -39,6 +40,8 @@ export default function ClientDetailPage() {
   const total = activeRes.reduce((s, r) => s + Number(r.total || 0), 0);
   const paid = activeRes.reduce((s, r) => s + Number(r.paid || 0), 0);
   const balance = Math.max(0, total - paid);
+  const arrears = activeRes.reduce((s, r) => s + Number(r.arrears || 0), 0);
+  const pendingTotal = activeRes.reduce((s, r) => s + Number(r.pending_paid || 0), 0);
   const collectionPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
 
   return (
@@ -73,6 +76,8 @@ export default function ClientDetailPage() {
             <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Total agreed</dt><dd className="tabular font-semibold text-ink">{fmtKES(total)}</dd></div>
             <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Paid ({collectionPct}%)</dt><dd className="tabular font-semibold text-brand-green">{fmtKES(paid)}</dd></div>
             <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Balance</dt><dd className="tabular font-semibold text-navy">{fmtKES(balance)}</dd></div>
+            {pendingTotal > 0 && <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Pending confirmation</dt><dd className="tabular font-semibold text-amber-700">{fmtKES(pendingTotal)}</dd></div>}
+            {arrears > 0 && <div className="flex items-center justify-between gap-2"><dt className="text-ink-muted">Instalment arrears</dt><dd className="tabular font-semibold text-rose-700">{fmtKES(arrears)}</dd></div>}
           </dl>
           {total > 0 && (
             <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-mist">
@@ -101,16 +106,31 @@ export default function ClientDetailPage() {
                   <thead><tr><Th>Ref</Th><Th>Listing</Th><Th>Dates</Th><Th>Total</Th><Th>Paid</Th><Th>Balance</Th><Th>Status</Th><Th></Th></tr></thead>
                   <tbody>
                     {myReservations.map((r) => (
-                      <tr key={r.id} className="border-t border-line">
+                      <Fragment key={r.id}>
+                      <tr className="border-t border-line">
                         <Td className="tabular font-semibold text-ink">{r.ref}</Td>
                         <Td className="max-w-[200px] truncate">{r.listing_title}</Td>
-                        <Td className="text-xs text-ink-muted">{r.start_date ? `${fmtDate(r.start_date)} → ${fmtDate(r.end_date)}` : 'One-off sale'}</Td>
+                        <Td className="text-xs text-ink-muted">
+                          {r.end_date ? `${fmtDate(r.start_date)} → ${fmtDate(r.end_date)}` : r.instalment_months ? `${r.instalment_months}-month plan` : 'One-off sale'}
+                          <InstalmentStatusLine reservation={r} />
+                          {(r.instalment_schedule?.length ?? 0) > 0 && (
+                            <button type="button" className="mt-0.5 text-[11px] font-semibold text-navy hover:underline" onClick={() => setScheduleFor(scheduleFor === r.id ? null : r.id)}>
+                              {scheduleFor === r.id ? 'Hide schedule' : 'View schedule'}
+                            </button>
+                          )}
+                        </Td>
                         <Td className="tabular">{fmtKES(r.total)}</Td>
                         <Td className="tabular text-brand-green">{fmtKES(r.paid)} <span className="text-[11px] text-ink-muted">({r.collection_pct ?? 0}%)</span></Td>
                         <Td className="tabular font-semibold">{fmtKES(r.balance)}</Td>
                         <Td><StatusPill status={r.status} /></Td>
                         <Td>{can(role, 'recordPayments') && r.status !== 'cancelled' && Number(r.balance || 0) > 0 && <Button size="sm" variant="ghost" onClick={() => { setSelectedReservationId(r.id); setPaymentOpen(true); }} icon={<CreditCard className="h-3.5 w-3.5" />} aria-label="Record payment">Pay</Button>}</Td>
                       </tr>
+                      {scheduleFor === r.id && (
+                        <tr className="border-t border-line bg-mist/30">
+                          <td colSpan={8} className="px-4 py-3"><InstalmentSchedule reservation={r} /></td>
+                        </tr>
+                      )}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -124,8 +144,8 @@ export default function ClientDetailPage() {
             </div>
             {myPayments.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-muted">No payments recorded.</p> : (
               <DataTable className="rounded-none shadow-none ring-0">
-                <thead><tr><Th>Date</Th><Th>Amount</Th><Th>Method</Th><Th>Reference</Th><Th>Reservation</Th></tr></thead>
-                <tbody>{myPayments.map((p) => <tr key={p.id} className="border-t border-line"><Td className="text-xs">{fmtDate(p.paid_date)}</Td><Td className="tabular font-semibold text-brand-green">{fmtKES(p.amount)}</Td><Td>{p.method}</Td><Td className="text-xs">{p.reference ?? '—'}</Td><Td className="tabular text-xs">{p.reservation_ref ?? myReservations.find((r) => r.id === p.reservation_id)?.ref}</Td></tr>)}</tbody>
+                <thead><tr><Th>Date</Th><Th>Amount</Th><Th>Status</Th><Th>Method</Th><Th>Reference</Th><Th>Reservation</Th></tr></thead>
+                <tbody>{myPayments.map((p) => <tr key={p.id} className={`border-t border-line ${p.status === 'voided' ? 'opacity-60' : ''}`}><Td className="text-xs">{fmtDate(p.paid_date)}</Td><Td className={`tabular font-semibold ${p.status === 'received' ? 'text-brand-green' : p.status === 'voided' ? 'line-through text-ink-muted' : 'text-amber-700'}`}>{fmtKES(p.amount)}</Td><Td><StatusPill status={p.status} /></Td><Td>{p.method}</Td><Td className="text-xs">{p.reference ?? '—'}</Td><Td className="tabular text-xs">{p.reservation_ref ?? myReservations.find((r) => r.id === p.reservation_id)?.ref}</Td></tr>)}</tbody>
               </DataTable>
             )}
           </Card>

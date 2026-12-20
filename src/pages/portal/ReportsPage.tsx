@@ -49,18 +49,18 @@ function Breakdown({ title, data }: { title: string; data: Record<string, number
 export default function ReportsPage() {
   const { role } = useAuth();
   const { data, loading, error, reload } = useFetch<ReportData>('/reports');
-  const { data: payments } = useFetch<{ paid_date: string; client_name: string; reservation_ref: string; method: string; reference: string; amount: number }>('/payments');
-  const { data: reservations } = useFetch<{ ref: string; client_name: string; listing_title: string; start_date: string; end_date: string; total: number; paid: number; balance: number; status: string }>('/reservations');
+  const { data: payments } = useFetch<{ paid_date: string; client_name: string; reservation_ref: string; method: string; reference: string; amount: number; status: string }[]>('/payments');
+  const { data: reservations } = useFetch<{ ref: string; client_name: string; listing_title: string; start_date: string; end_date: string; total: number; paid: number; balance: number; status: string; next_due_date?: string | null; arrears?: number }[]>('/reservations');
 
   if (loading) return <Spinner label="Building reports…" />;
   if (error || !data) return <ErrorState message={error || 'Could not build the report.'} onRetry={reload} />;
   const t = data.totals;
 
   const exportPayments = () => {
-    downloadCsv(`rence-payments-${new Date().toISOString().slice(0, 10)}.csv`, [['Date', 'Client', 'Reservation', 'Method', 'Reference', 'Amount (KES)'], ...((payments || []) as Array<{ paid_date: string; client_name: string; reservation_ref: string; method: string; reference: string; amount: number }>).map((p) => [p.paid_date, p.client_name, p.reservation_ref, p.method, p.reference, p.amount])]);
+    downloadCsv(`rence-payments-${new Date().toISOString().slice(0, 10)}.csv`, [['Date', 'Client', 'Reservation', 'Method', 'Reference', 'Status', 'Amount (KES)'], ...(payments || []).map((p) => [p.paid_date, p.client_name, p.reservation_ref, p.method, p.reference, p.status, p.amount])]);
   };
   const exportReservations = () => {
-    downloadCsv(`rence-reservations-${new Date().toISOString().slice(0, 10)}.csv`, [['Ref', 'Client', 'Listing', 'Start', 'End', 'Total (KES)', 'Paid (KES)', 'Balance (KES)', 'Status'], ...((reservations || []) as Array<{ ref: string; client_name: string; listing_title: string; start_date: string; end_date: string; total: number; paid: number; balance: number; status: string }>).map((r) => [r.ref, r.client_name, r.listing_title, r.start_date, r.end_date, r.total, r.paid, r.balance, r.status])]);
+    downloadCsv(`rence-reservations-${new Date().toISOString().slice(0, 10)}.csv`, [['Ref', 'Client', 'Listing', 'Start', 'End', 'Total (KES)', 'Paid (KES)', 'Balance (KES)', 'Next due', 'Arrears (KES)', 'Status'], ...(reservations || []).map((r) => [r.ref, r.client_name, r.listing_title, r.start_date, r.end_date, r.total, r.paid, r.balance, r.next_due_date ?? '', r.arrears ?? 0, r.status])]);
   };
 
   return (

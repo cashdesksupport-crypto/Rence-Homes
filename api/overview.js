@@ -1,5 +1,6 @@
 import {
-  supabase, withHandler, authenticate, applyScope, enrichReservations, fleetAlerts, todayISO, addDays,
+  supabase, withHandler, authenticate, applyScope, enrichReservations, fleetAlerts, todayISO, addDays, dateOnly, clientScopeLimited,
+  canConfirmPayments,
 } from './helpers.js';
 
 export default withHandler(async (req) => {
@@ -9,7 +10,7 @@ export default withHandler(async (req) => {
   const [listings, enquiries, clients, reservationsRaw, viewings, payments, staffRows, activity] = await Promise.all([
     applyScope(supabase.from('listings').select('*'), ctx),
     applyScope(supabase.from('enquiries').select('*'), ctx),
-    ctx.role === 'agent' || (ctx.role === 'manager' && !ctx.profile.can_view_all_clients)
+    clientScopeLimited(ctx)
       ? supabase.from('clients').select('*').eq('agent_id', ctx.staffId)
       : supabase.from('clients').select('*'),
     applyScope(supabase.from('reservations').select('*'), ctx),
@@ -33,6 +34,7 @@ export default withHandler(async (req) => {
   const enquiryRows = enquiries.data || [];
   const reservationRows = reservationsRaw.data || [];
   const paymentRows = (payments.data || []).filter((p) => p.status === 'received');
+  const pendingPaymentRows = (payments.data || []).filter((p) => p.status === 'pending');
   const reservations = await enrichReservations(reservationRows);
 
   const activeReservations = reservations.filter((r) => r.status !== 'cancelled');
@@ -65,9 +67,19 @@ export default withHandler(async (req) => {
     })
     .filter((g) => g.missing.length);
 
-  const overdue = activeReservations
-    .filter((r) => r.balance > 0 && ((r.end_date && r.end_date < today) || (!r.end_date && r.created_at && addDays(r.created_at.slice(0, 10), 30) < today)))
-    .sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+  // Overdue: instalment plans in arrears, stays/hires past their end date with a balance,
+  // and one-off sales without a plan still unpaid 30 days after the reservation.
+  const isOverdue = (r) => {
+    if (!(r.balance > 0) || !['reserved', 'active'].includes(r.status)) return false;
+    if (r.instalment_months) return Boolean(r.overdue);
+    if (r.end_date) return r.end_date < today;
+    const start = r.start_date || dateOnly(r.created_at);
+    const due = start ? addDays(start, 30) : null;
+    return Boolean(due && due < today);
+  };
+  const overdueAll = activeReservations.filter(isOverdue);
+  const overdue = [...overdueAll]
+    .sort((a, b) => (b.days_overdue || 0) - (a.days_overdue || 0) || (a.created_at < b.created_at ? -1 : 1))
     .slice(0, 6);
 
   const since = addDays(today, -170);
@@ -148,6 +160,11 @@ export default withHandler(async (req) => {
       net_revenue: showFinancials ? netRevenue : 0,
       expected_monthly_instalments: showFinancials ? expectedMonthlyInstalments : 0,
       closed_sales: showFinancials ? closedSales : 0,
+      overdue_count: showFinancials ? overdueAll.length : 0,
+      overdue_arrears: showFinancials ? overdueAll.reduce((s, r) => s + Number(r.arrears || r.balance || 0), 0) : 0,
+      pending_payments: showFinancials ? pendingPaymentRows.length : 0,
+      pending_payments_value: showFinancials ? pendingPaymentRows.reduce((s, p) => s + Number(p.amount || 0), 0) : 0,
+      can_confirm_payments: canConfirmPayments(ctx),
     },
     today: sanitizedToday,
     alerts: ['dev', 'admin', 'manager', 'agent', 'caretaker'].includes(ctx.role) ? alerts : [],
